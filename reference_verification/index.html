@@ -764,10 +764,10 @@ Brown, K. (2022). Data Science Fundamentals..."></textarea>
             // Select saved model or default
             if (savedModel && models.includes(savedModel)) {
                 ui.modelSelect.value = savedModel;
-            } else if (models.includes('gemini-flash-latest')) {
-                ui.modelSelect.value = 'gemini-flash-latest';
-            } else if (models.includes('gemini-2.5-flash')) {
-                ui.modelSelect.value = 'gemini-2.5-flash';
+            } else if (models.includes('gemini-flash-lite-latest')) {
+                ui.modelSelect.value = 'gemini-flash-lite-latest';
+            } else if (models.includes('gemini-3.5-flash-lite')) {
+                ui.modelSelect.value = 'gemini-3.5-flash-lite';
             } else {
                 ui.modelSelect.value = models[0];
             }
@@ -934,7 +934,7 @@ OUTPUT FORMAT EXAMPLE:
                             maxOutputTokens: 8192, // Increased for batch processing
                             responseMimeType: "application/json", // Enforce JSON mode
                             thinkingConfig: {
-                                thinkingBudget: 0
+                                thinkingLevel: "minimal"
                             }
                         }
                     })
@@ -2980,7 +2980,7 @@ OUTPUT FORMAT (exact keys and order required):
                         maxOutputTokens: 1024,
                         responseMimeType: "application/json",
                         thinkingConfig: {
-                            thinkingBudget: 0
+                            thinkingLevel: "minimal"
                         },
                     }
                 })
