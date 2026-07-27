@@ -440,11 +440,10 @@
                     return;
                 }
 
-                // Filter rows matching lookup keys
-                const matchedRows = sheetData.filter(row => {
-                    const rowVal = String(row[primaryCol] || '').trim().toLowerCase();
-                    return lookupKeys.includes(rowVal);
-                });
+                // Iterate through lookup keys to preserve user input order, keeping multiple matches if they exist
+                const matchedRows = lookupKeys.flatMap(key =>
+                    sheetData.filter(row => String(row[primaryCol] || '').trim().toLowerCase() === key)
+                );
 
                 // Generate Secondary Output (Comma separated string)
                 const secondaryResults = matchedRows
