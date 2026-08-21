@@ -296,6 +296,17 @@
         function processInlineLatex(text) {
             let res = text;
 
+            // Normalize non-breaking spaces and other Unicode spaces to standard spaces
+            res = res.replace(/[\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
+
+            // Protect inline math mode expressions $...$ from brace stripping
+            const mathBlocks = [];
+            res = res.replace(/\$([^\$]+)\$/g, (_, math) => {
+                mathBlocks.push(math);
+                return `__MATH_${mathBlocks.length - 1}__`;
+            });
+
+
             // 1. Remove comments and unescape percentages
             // Uses negative lookbehind to ensure we don't match \%
             res = res.replace(/(?<!\\)%.*/g, '');
@@ -310,19 +321,64 @@
             res = replaceLatexCommand(res, 'textsc', '', ''); // Fallback for small caps
             res = replaceLatexCommand(res, 'footnote', ' (', ')');
 
-            // 3. Links (\href{url}{text})
-            // Regex is usually safe here as URLs rarely contain complex nested LaTeX
+            // Systematically unwrap unknown multi-argument commands (e.g., \quoteby{P13}{quote})
+            res = res.replace(/\\([a-zA-Z]+)(?:\{([^{}]*)\})+/g, (match, cmd) => {
+                if (['begin', 'end', 'caption', 'label', 'ref', 'cite', 'href', 'url', 'multicolumn'].includes(cmd)) {
+                    return match;
+                }
+                // Extract content inside every adjacent {arg}
+                const args = [];
+                const argRegex = /\{([^{}]*)\}/g;
+                let m;
+                while ((m = argRegex.exec(match)) !== null) {
+                    args.push(m[1]);
+                }
+                return args.join(': ');
+            });
+
+
+            // 3. Links and URLs (\href and \url)
             res = res.replace(/\\href{([^{}]+)}{((?:[^{}]+|{[^{}]*})*)}/g, '[$2]($1)');
+            res = res.replace(/\\url{([^{}]+)}/g, '<$1>');
 
             // 4. Citations and Cross-references (Flat structures)
             res = res.replace(/\\(?:Cref|cref|autoref|ref){([^{}]+)}/g, '[$1]');
             res = res.replace(/\\cite{([^{}]+)}/g, '[$1]');
 
-            // 5. Smart quotes and dashes
-            res = res.replace(/``/g, '"').replace(/''/g, '"');
+            // 5. Common typography replacements
+            res = res.replace(/\\[ ,;]/g, ' ');
+            res = res.replace(/``|''/g, '"');
+            res = res.replace(/`|'/g, "'");
             res = res.replace(/---/g, '—').replace(/--/g, '–');
 
+            // Restore protected math expressions
+            res = res.replace(/__MATH_(\d+)__/g, (_, idx) => `$${mathBlocks[idx]}$`);
+
+            // NOTE: All other custom tags like \todo{}, \Description{}, etc. are left intact as raw LaTeX strings.
+
             return res.trim();
+        }
+
+        function extractCommandArgument(text, commandName) {
+            // Matches \commandName followed by optional [args] and whitespace before {
+            const regex = new RegExp(`\\\\${commandName}(?:\\[[^\\]]*\\])?\\s*\\{`);
+            const match = regex.exec(text);
+            if (!match) return null;
+
+            const startIndex = match.index + match[0].length;
+            let openBraces = 1;
+            let i = startIndex;
+
+            while (i < text.length && openBraces > 0) {
+                if (text[i] === '{' && text[i - 1] !== '\\') openBraces++;
+                if (text[i] === '}' && text[i - 1] !== '\\') openBraces--;
+                i++;
+            }
+
+            if (openBraces === 0) {
+                return text.substring(startIndex, i - 1);
+            }
+            return null;
         }
 
         // Normalizes raw LaTeX so the line-based parser below can rely on
@@ -330,19 +386,22 @@
         function normalizeLatex(latex) {
             let text = latex;
 
+            // Strip structural wrappers that disrupt line parsing
+            text = text.replace(/\\(scalebox|resizebox)\{[^{}]*\}(?:\{[^{}]*\})?\s*\{/g, '');
+
             // Strips comments, and if the comment is on its own line, strips the newline too.
             text = text.replace(/^[ \t]*(?<!\\)%.*\r?\n/gm, '');
-            // Catch inline comments (at the end of a line)
-            text = text.replace(/(?<!\\)%.*/g, '');
 
-            // 1. Force line breaks after \begin{...}, \end{...} so compact
-            //    single-line environments don't get skipped.
-            text = text.replace(/(\\begin{[^{}]+}(?:\[[^\]]*\])?)/g, '$1\n');
+            // 1. Match \begin{env}[opt]{arg1}{arg2}... and split lines properly
+            text = text.replace(/(\\begin{[^{}]+}(?:\[[^\]]*\])?(?:\s*\{[^{}]*\})*)/g, '\n$1\n');
             text = text.replace(/(\\end{[^{}]+})/g, '\n$1\n');
 
             // 2. Force a line break before each \item so multiple items on
             //    one line are treated separately.
             text = text.replace(/(?<!^)\\item\b/gm, '\n\\item');
+
+            // Join multi-line table rows terminating with \\
+            text = text.replace(/\\\\(?:\s*\[.*?\])?\s*/g, ' \\\\\n');
 
             // 3. Join lines whose braces are left unbalanced (wrapped commands
             //    like a multi-line \caption{...} or \section{...}).
@@ -350,23 +409,45 @@
             const merged = [];
             let buffer = '';
             let openBraces = 0;
+            let inTable = false;
 
             for (const line of rawLines) {
+                const trimmed = line.trim();
+                if (!trimmed) continue;
 
-                const opens = (line.match(/(?<!\\){/g) || []).length;
-                const closes = (line.match(/(?<!\\)}/g) || []).length;
-                buffer = buffer ? buffer + ' ' + line.trim() : line;
+                if (/\\begin{(tabularx?|table\*?)}/.test(trimmed)) inTable = true;
+                if (/\\end{(tabularx?|table\*?)}/.test(trimmed)) inTable = false;
+
+                const opens = (trimmed.match(/(?<!\\){/g) || []).length;
+                const closes = (trimmed.match(/(?<!\\)}/g) || []).length;
+                buffer = buffer ? buffer + ' ' + trimmed : trimmed;
                 openBraces += opens - closes;
 
-                if (openBraces <= 0) {
+                // Check for unescaped ampersands (table cell separators) only
+                const hasUnescapedAmp = /(?<!\\)&/.test(buffer);
+                const hasRowEnd = /\\\\\s*$/.test(buffer);
+                // Only join across lines if strictly inside a table waiting for a row end (\\)
+                const isTableContinuation = inTable && !hasRowEnd && !/\\(begin|end|caption|label){/.test(buffer);
+
+                if ((openBraces <= 0 && !isTableContinuation) || (inTable && hasRowEnd)) {
                     merged.push(buffer);
                     buffer = '';
-                    openBraces = 0;
+                    openBraces = 0; // Reset state for the next table row
                 }
             }
-            if (buffer) merged.push(buffer); // flush any trailing unbalanced content
+            if (buffer) merged.push(buffer);
 
             return merged.join('\n');
+        }
+
+        // Helper to filter table layout noise
+        function cleanTableDirective(line) {
+            const trimmed = line.trim();
+            // Only drop lines that are purely standalone environment tags or divider markers
+            return /^\\(hline|cline|toprule|midrule|bottomrule|addlinespace|centering|small|footnotesize)\b\s*$/.test(trimmed) ||
+                   /^\\begin\{(tabularx?|tabular\*?|scalebox)\}/.test(trimmed) ||
+                   /^\\end\{(tabularx?|tabular\*?|scalebox)\}/.test(trimmed) ||
+                   /^\{[^{}]*\}$/.test(trimmed);
         }
 
         function convertToMarkdown(latex) {
@@ -385,7 +466,8 @@
                 currentEnv: null,  // Tracks 'table', 'figure', 'listing', etc.
                 envName: "",       // Capitalized wrapper name
                 envCaption: "",    // Temporary placeholder for caption text
-                envLabel: ""       // Temporary placeholder for key string
+                envLabel: "",       // Temporary placeholder for key string
+                envDescription: ""   // Temporary placeholder for \Description{...} string
             };
 
             for (let i = 0; i < lines.length; i++) {
@@ -461,7 +543,7 @@
                     continue;
                 }
 
-                // --- Core Wrapper Block Handlers (Tables, Figures, Listings) ---
+                // Begin Float Environments (figure, figure*, table, table*, listing)
                 const envBeginMatch = processedLine.match(/\\begin{(table\*?|figure\*?|listing|lstlisting)}/);
                 if (envBeginMatch) {
                     state.currentEnv = envBeginMatch[1]; // keep the raw name (with *) for matching \end{...}
@@ -469,19 +551,67 @@
                     state.envName = baseName.charAt(0).toUpperCase() + baseName.slice(1).replace('lstlisting', 'Listing');
                     state.envCaption = "";
                     state.envLabel = "";
+                    state.envDescription = "";
 
-                    if (state.currentEnv === 'table') {
+                    if (baseName === 'table') {
                         state.type = 'table';
                         state.tableRows = [];
-                    } else if (state.currentEnv === 'figure') {
+                    } else if (baseName === 'figure') {
                         state.type = 'figure';
                         state.figData = { img: '' }; // Clear the hardcoded string
-                    } else if (state.currentEnv === 'listing' || state.currentEnv === 'lstlisting') {
+                    } else if (baseName === 'listing') {
                         state.type = 'listing';
                         state.codeLines = []; // Array to hold code block text
                     }
                     continue;
                 }
+
+                // --- Data Extraction for Active Environments ---
+                if (state.type === 'figure' || state.type === 'table') {
+                    const rawCaption = extractCommandArgument(rawLine, 'caption');
+                    if (rawCaption !== null) state.envCaption = processInlineLatex(rawCaption);
+
+                    const rawLabel = extractCommandArgument(rawLine, 'label');
+                    if (rawLabel !== null) state.envLabel = rawLabel.trim();
+
+                    const rawDesc = extractCommandArgument(rawLine, 'Description');
+                    if (rawDesc !== null) state.envDescription = processInlineLatex(rawDesc);
+                }
+
+                if (state.type === 'figure') {
+                    const imgMatch = rawLine.match(/\\includegraphics(?:\[.*?\])?\{([^{}]+)\}/);
+                    if (imgMatch) state.figData.img = imgMatch[1].trim();
+                }
+
+                if (state.type === 'table') {
+                    // Strip scalebox, multicolumn wrappers, and inline table dividers
+                    let raw = processedLine
+                        .replace(/\\scalebox\{[^{}]*\}\{?/g, '')
+                        .replace(/\\multicolumn\{\d+\}\{(?:[^{}]|\{[^{}]*\})+\}\{([^{}]*)\}/g, '$1')
+                        .replace(/\\(hline|toprule|midrule|bottomrule|addlinespace|centering|small|footnotesize)\b/g, '')
+                        .trim();
+
+                    if (!cleanTableDirective(raw) && raw.includes('&')) {
+                        let cleanLine = raw.replace(/\\\\[ \t]*(\[.*?\])?$/, '').trim();
+                        let cells = cleanLine.split(/(?<!\\)&/).map(cell =>
+                            cell.trim()
+                                .replace(/\\&/g, '&')
+                                .replace(/\|/g, '\\|')
+                                .replace(/\s+/g, ' ')
+                        );
+                        state.tableRows.push(cells);
+                    }
+                }
+
+                // Listings Context Configuration
+                if (state.type === 'listing') {
+                    if (!processedLine.includes(`\\end{${state.currentEnv}}`)) {
+                        // Push the raw line (not the processed one, so we don't accidentally parse LaTeX inside code comments)
+                        state.codeLines.push(rawLine);
+                        continue;
+                    }
+                }
+
 
                 // Safely extract Caption and Label text inside a float environment block
                 // Unified Environment Block Handler
@@ -490,7 +620,8 @@
                         let metaBlock = `**${state.envName} [${state.envLabel || 'unlabeled'}]:** ${state.envCaption || 'No caption'}`;
                         // Only push the image if an \includegraphics was actually found
                         let imgSyntax = state.figData.img ? `![${state.envCaption || 'Image'}](${state.figData.img})` : '';
-                        out.push(metaBlock, '', imgSyntax);
+                        let descBlock = state.envDescription ? `\n\n*Description:* ${state.envDescription}` : '';
+                        out.push(metaBlock, '', imgSyntax + descBlock);
                     } else if (state.type === 'table') {
                         let metaBlock = `**${state.envName} [${state.envLabel || 'unlabeled'}]:** ${state.envCaption || 'No caption'}`;
                         out.push(metaBlock, '');
@@ -511,71 +642,6 @@
                     }
                     state.type = null;
                     state.currentEnv = null;
-                    continue;
-                }
-
-                // Tables Context Configuration
-                if (state.type === 'table') {
-                    // 1. Extract Captions and Labels inside the table environment
-                    const capMatch = processedLine.match(/\\caption(?:\[.*?\])?{((?:[^{}]+|{[^{}]*})+)}/);
-                    if (capMatch) state.envCaption = capMatch[1];
-
-                    const labMatch = processedLine.match(/\\label{([^{}]+)}/);
-                    if (labMatch) state.envLabel = labMatch[1];
-
-                    // 2. Ignore structural/aesthetic commands so they don't leak into markdown
-                    if (processedLine.match(/^\\(?:hline|toprule|midrule|bottomrule|addlinespace|centering|small|renewcommand)/) ||
-                        processedLine.match(/\\begin{tabularx?}/) ||
-                        processedLine.match(/\\end{tabularx?}/) ||
-                        processedLine.match(/^\\end{table}/)) {
-                        continue;
-                    }
-
-                    // 3. Handle \parbox by extracting ONLY the content in the last set of braces
-                    // e.g., \parbox[t]{5cm}{Actual Content} -> Actual Content
-                    let cleanLine = processedLine;
-                    if (cleanLine.includes('\\parbox')) {
-                        cleanLine = cleanLine.replace(/\\parbox(?:\[.*?\])?{.*?}{((?:[^{}]+|{[^{}]*})*)}/g, '$1');
-                    }
-
-                    // 4. Capture Table Rows (Lines containing & separators)
-                    if (cleanLine.includes('&')) {
-                        // Strip the trailing row break command (\\) or (\cr)
-                        cleanLine = cleanLine.replace(/\\\\[ \t]*(\[.*?\])?$/, '').trim();
-
-                        // Split columns by & (ignoring escaped \&)
-                        let cells = cleanLine.split(/(?<!\\)&/).map(cell =>
-                            cell.trim()
-                                .replace(/\\&/g, '&')   // restore literal ampersands
-                                .replace(/\|/g, '\\|')  // escape pipes so they don't break Markdown table syntax
-                        );
-                        state.tableRows.push(cells);
-                    }
-
-                    // Continue absorbing lines so table formatting doesn't leak into normal text parsing
-                    continue;
-                }
-
-                // Figures Context Configuration
-                if (state.type === 'figure') {
-                    const capMatch = processedLine.match(/\\caption(?:\[.*?\])?{((?:[^{}]+|{[^{}]*})+)}/);
-                    if (capMatch) state.envCaption = capMatch[1];
-
-                    const labMatch = processedLine.match(/\\label{([^{}]+)}/);
-                    if (labMatch) state.envLabel = labMatch[1];
-
-                    // Extract the image path from \includegraphics
-                    // Handles optional arguments like \includegraphics[width=0.8\textwidth]{path/to/img}
-                    const imgMatch = processedLine.match(/\\includegraphics(?:\[.*?\])?{([^{}]+)}/);
-                    if (imgMatch) state.figData.img = imgMatch[1];
-
-                    continue;
-                }
-
-                // Listings Context Configuration
-                if (state.type === 'listing') {
-                    // Push the raw line (not the processed one, so we don't accidentally parse LaTeX inside code comments)
-                    state.codeLines.push(rawLine);
                     continue;
                 }
 
