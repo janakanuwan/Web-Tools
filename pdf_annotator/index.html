@@ -1,0 +1,2131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Annotation & Comment Tool</title>
+    <link rel="icon" href="https://nuwanjanaka.info/wp-content/uploads/2016/10/cropped-SiteIcon1-180x180.png" type="image/png">
+
+    <!-- External Libraries: PDF.js & PapaParse -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #4a6fa5;
+            --hover-color: #3a5985;
+            --secondary-color: #e9f0f9;
+            --accent-color: #ff6b6b;
+            --success-color: #2e7d32;
+            --warning-color: #d97706;
+            --text-color: #333;
+            --light-gray: #f5f5f5;
+            --border-color: #ddd;
+            --card-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            --current-user-color: #3182ce;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* Full Height Rigid App-Shell (Prevents Window-Level Scrolling) */
+        html, body {
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            background-color: #f0f2f5;
+            color: var(--text-color);
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top Application Bar */
+        .app-topbar {
+            height: 48px;
+            background: white;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            flex-shrink: 0;
+            z-index: 100;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .home-menu-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--light-gray);
+            border: 1px solid var(--border-color);
+            padding: 5px 10px;
+            border-radius: 4px;
+            text-decoration: none;
+            color: var(--primary-color);
+            font-size: 0.82rem;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .home-menu-btn:hover {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .app-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--primary-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .doc-tag {
+            font-size: 0.78rem;
+            font-weight: normal;
+            background: var(--secondary-color);
+            color: var(--primary-color);
+            padding: 2px 8px;
+            border-radius: 12px;
+            max-width: 260px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Collapsible Drawer for Uploads & Author Filters */
+        .config-drawer {
+            background: white;
+            border-bottom: 2px solid var(--secondary-color);
+            padding: 12px 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            display: none;
+            flex-shrink: 0;
+            z-index: 90;
+            animation: slideDown 0.2s ease;
+        }
+
+        .config-drawer.open {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .drawer-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        @media (min-width: 860px) {
+            .drawer-grid {
+                grid-template-columns: 360px 1fr;
+            }
+        }
+
+        .drawer-card {
+            background: var(--light-gray);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 10px 14px;
+        }
+
+        .drawer-card h3 {
+            font-size: 0.88rem;
+            color: var(--primary-color);
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .file-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .custom-file-upload {
+            flex: 1;
+            padding: 6px 10px;
+            background-color: var(--primary-color);
+            color: white;
+            text-align: center;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            white-space: nowrap;
+            transition: opacity 0.2s;
+        }
+
+        .custom-file-upload:hover { opacity: 0.9; }
+        .custom-file-upload.secondary { background-color: #2b6cb0; }
+        input[type="file"] { display: none; }
+
+        .status-text {
+            font-size: 0.75rem;
+            color: #666;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .status-text.success { color: var(--success-color); font-weight: 600; }
+        .status-text.error { color: var(--accent-color); font-weight: 600; }
+
+        .author-chips-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            max-height: 65px;
+            overflow-y: auto;
+            padding: 2px 0;
+        }
+
+        .author-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.76rem;
+            background: white;
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .author-color-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        /* Notification Banner */
+        .notification-banner {
+            display: none;
+            background: #fff8e6;
+            border-bottom: 1px solid var(--warning-color);
+            padding: 6px 16px;
+            font-size: 0.82rem;
+            color: #78350f;
+            flex-shrink: 0;
+            z-index: 85;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .notification-banner.active {
+            display: flex;
+        }
+
+        /* Permanently Anchored Viewer Toolbar */
+        .viewer-toolbar {
+            height: 42px;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            flex-shrink: 0;
+            z-index: 70;
+            user-select: none;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .toolbar-divider {
+            width: 1px;
+            height: 18px;
+            background-color: var(--border-color);
+            margin: 0 4px;
+        }
+
+        .tool-btn {
+            background: white;
+            border: 1px solid var(--border-color);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            color: #444;
+            transition: all 0.15s;
+        }
+
+        .tool-btn:hover {
+            background: var(--secondary-color);
+            color: var(--primary-color);
+        }
+
+        .tool-btn.active {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        .tool-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .page-indicator {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #555;
+            min-width: 80px;
+            text-align: center;
+        }
+
+        /* Master Workspace Container */
+        .viewer-workspace {
+            flex: 1;
+            display: flex;
+            position: relative;
+            background: #525659;
+            overflow: hidden;
+            height: calc(100vh - 90px);
+        }
+
+        /* Fixed Sidebars (Bookmark & Comments) */
+        .viewer-sidebar {
+            width: 300px;
+            background: white;
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            overflow: hidden;
+            transition: width 0.2s ease, visibility 0.2s ease;
+            z-index: 20;
+            flex-shrink: 0;
+        }
+
+        .viewer-sidebar.collapsed {
+            width: 0;
+            border-right: none;
+            border-left: none;
+            visibility: hidden;
+        }
+
+        .viewer-sidebar.right {
+            border-right: none;
+            border-left: 1px solid var(--border-color);
+        }
+
+        .sidebar-header {
+            padding: 8px 12px;
+            background: #fafafa;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 600;
+            font-size: 0.82rem;
+            color: var(--primary-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* Isolated Scrollable PDF Viewport */
+        .pdf-scroll-viewport {
+            flex: 1;
+            height: 100%;
+            overflow-y: auto;
+            overflow-x: auto;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 24px 16px;
+            gap: 20px;
+            outline: none;
+        }
+
+        .pdf-page-container {
+            position: relative;
+            background: white;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+            border-radius: 2px;
+            user-select: text;
+        }
+
+        .pdf-page-canvas { display: block; }
+
+        /* Text Layer for Selection & Context Menu */
+        .textLayer {
+            position: absolute;
+            left: 0; top: 0; right: 0; bottom: 0;
+            overflow: hidden;
+            opacity: 0.25;
+            line-height: 1.0;
+            z-index: 2;
+        }
+
+        .textLayer > span {
+            color: transparent;
+            position: absolute;
+            white-space: pre;
+            cursor: text;
+            transform-origin: 0% 0%;
+        }
+
+        .textLayer ::selection {
+            background: rgba(74, 111, 165, 0.45);
+        }
+
+        /* Annotation Layer */
+        .annotationLayer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        .annotation-marker {
+            position: absolute;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .annotation-marker:hover {
+            transform: scale(1.02);
+            filter: brightness(0.95);
+        }
+
+        .annotation-marker.active {
+            outline: 2px solid #2b6cb0;
+            box-shadow: 0 0 8px rgba(43, 108, 176, 0.6);
+        }
+
+        .marker-highlight { border-radius: 2px; }
+        .marker-underline { background: transparent; }
+        .marker-region { border: 2px dashed #4a6fa5; border-radius: 4px; }
+
+        .marker-point {
+            width: 22px;
+            height: 22px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg) translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            border: 2px solid white;
+        }
+
+        .marker-point svg {
+            transform: rotate(45deg);
+            width: 10px;
+            height: 10px;
+            fill: white;
+        }
+
+        .marker-author-badge {
+            position: absolute;
+            top: -16px;
+            left: 0;
+            font-size: 0.65rem;
+            padding: 1px 4px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border-radius: 3px;
+            white-space: nowrap;
+            pointer-events: none;
+            display: none;
+            z-index: 10;
+        }
+
+        .annotation-marker:hover .marker-author-badge { display: block; }
+
+        .selection-marquee {
+            position: absolute;
+            border: 2px dashed var(--primary-color);
+            background: rgba(74, 111, 165, 0.2);
+            pointer-events: none;
+            z-index: 4;
+            display: none;
+        }
+
+        /* Floating Popover */
+        .comment-popover {
+            position: absolute;
+            z-index: 60;
+            width: 270px;
+            background: white;
+            border-radius: 6px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+            border: 1px solid var(--border-color);
+            display: none;
+            overflow: hidden;
+            font-size: 0.82rem;
+        }
+
+        .popover-header {
+            padding: 6px 10px;
+            background: var(--light-gray);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+            user-select: none;
+        }
+
+        .popover-header strong { font-size: 0.8rem; color: #333; }
+        .popover-body { padding: 8px 10px; }
+
+        .popover-quote {
+            font-style: italic;
+            color: #666;
+            background: #fafafa;
+            border-left: 3px solid var(--border-color);
+            padding: 3px 6px;
+            margin-bottom: 6px;
+            font-size: 0.75rem;
+            max-height: 50px;
+            overflow-y: auto;
+        }
+
+        .popover-comment-text {
+            color: #222;
+            word-break: break-word;
+            margin-bottom: 6px;
+        }
+
+        .popover-footer {
+            padding: 4px 10px 8px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+        }
+
+        /* Sidebar Cards */
+        .comment-card {
+            background: white;
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+            padding: 8px 10px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .comment-card:hover {
+            transform: translateX(2px);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+        }
+
+        .comment-card.active {
+            border-color: #2b6cb0;
+            background-color: var(--secondary-color);
+        }
+
+        .comment-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.72rem;
+            color: #666;
+            margin-bottom: 2px;
+        }
+
+        .comment-card-author {
+            font-weight: 600;
+            color: var(--primary-color);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .comment-card-quote {
+            font-size: 0.74rem;
+            color: #555;
+            background: #fafafa;
+            border-left: 2px solid #ccc;
+            padding: 2px 5px;
+            margin: 3px 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .comment-card-text {
+            font-size: 0.8rem;
+            color: #222;
+            line-height: 1.3;
+        }
+
+        /* Context Menu */
+        .custom-context-menu {
+            position: fixed;
+            background: white;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+            z-index: 1000;
+            min-width: 190px;
+            display: none;
+            padding: 4px 0;
+            font-size: 0.82rem;
+            user-select: none;
+        }
+
+        .context-menu-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            color: #333;
+            cursor: pointer;
+            transition: background 0.12s;
+        }
+
+        .context-menu-item:hover {
+            background-color: var(--secondary-color);
+            color: var(--primary-color);
+        }
+
+        .context-menu-item svg {
+            width: 14px;
+            height: 14px;
+            stroke-width: 2;
+        }
+
+        .context-menu-divider {
+            height: 1px;
+            background-color: var(--border-color);
+            margin: 4px 0;
+        }
+
+        /* Buttons & Utility */
+        .btn-small {
+            padding: 3px 8px;
+            font-size: 0.76rem;
+            border: 1px solid var(--border-color);
+            background: white;
+            border-radius: 4px;
+            cursor: pointer;
+            color: var(--text-color);
+            transition: all 0.15s;
+        }
+
+        .btn-small:hover {
+            background: var(--secondary-color);
+            color: var(--primary-color);
+        }
+
+        .btn-primary {
+            padding: 5px 12px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.8rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: background 0.2s;
+        }
+
+        .btn-primary:hover { background-color: var(--hover-color); }
+        .btn-primary.success { background-color: var(--success-color); }
+        .btn-primary.success:hover { background-color: #256628; }
+        .btn-primary:disabled { background-color: #a0aec0; cursor: not-allowed; }
+
+        .toast-notification {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #2d3748;
+            color: white;
+            padding: 8px 14px;
+            border-radius: 5px;
+            font-size: 0.8rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            z-index: 2000;
+            display: none;
+        }
+
+        .outline-item {
+            padding: 4px 6px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            border-radius: 4px;
+            color: #444;
+            display: block;
+            text-decoration: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .outline-item:hover {
+            background: var(--secondary-color);
+            color: var(--primary-color);
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #888;
+            padding: 20px 10px;
+            font-style: italic;
+            font-size: 0.82rem;
+        }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1500;
+        }
+
+        .modal-overlay.active { display: flex; }
+
+        .modal-dialog {
+            background: white;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 440px;
+            padding: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+        }
+
+        .modal-dialog h3 {
+            color: var(--primary-color);
+            margin-bottom: 8px;
+            font-size: 1rem;
+        }
+
+        .form-group { margin-bottom: 10px; }
+        .form-group label { display: block; font-weight: 600; font-size: 0.8rem; margin-bottom: 4px; }
+
+        .form-control {
+            width: 100%;
+            padding: 6px 8px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+
+        textarea.form-control { min-height: 70px; resize: vertical; }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Pinned Top Application Bar -->
+    <header class="app-topbar">
+        <div class="topbar-left">
+            <a href="../" class="home-menu-btn" title="Back to tools">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                Home
+            </a>
+            <div class="app-title">
+                PDF Annotator
+                <span id="activeDocTag" class="doc-tag" style="display: none;">No document</span>
+            </div>
+        </div>
+
+        <div class="topbar-right">
+            <button type="button" id="btnToggleDrawer" class="tool-btn" title="Toggle Setup & File Controls">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                Setup & Import
+            </button>
+            <button type="button" id="btnOpenExportModal" class="btn-primary success" disabled>
+                Export CSV (<span id="sessionCommentCount">0</span>)
+            </button>
+        </div>
+    </header>
+
+    <!-- Collapsible Setup Drawer (Starts Open When No PDF Is Loaded) -->
+    <div id="configDrawer" class="config-drawer open">
+        <div class="drawer-grid">
+            <div class="drawer-card">
+                <h3>1. Files & Uploads</h3>
+                <div class="file-row">
+                    <label for="pdfInput" class="custom-file-upload">Upload PDF</label>
+                    <input type="file" id="pdfInput" accept=".pdf">
+
+                    <label for="csvInput" class="custom-file-upload secondary">Import CSV(s)</label>
+                    <input type="file" id="csvInput" accept=".csv" multiple>
+                </div>
+                <div id="pdfStatus" class="status-text">No PDF loaded</div>
+                <div id="csvStatus" class="status-text">No CSV comments imported</div>
+            </div>
+
+            <div class="drawer-card">
+                <h3>
+                    <span>2. Author Filters</span>
+                    <div style="display: flex; gap: 4px;">
+                        <button type="button" id="btnSelectAllAuthors" class="btn-small">All</button>
+                        <button type="button" id="btnSelectNoneAuthors" class="btn-small">None</button>
+                    </div>
+                </h3>
+                <div id="authorChipsList" class="author-chips-container">
+                    <div class="empty-state" style="padding: 4px; width: 100%;">No authors loaded yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filename Mismatch Warning Banner -->
+    <div id="mismatchBanner" class="notification-banner">
+        <div id="mismatchMessage">Warning: CSV references a different PDF.</div>
+        <div style="display: flex; gap: 6px;">
+            <button type="button" id="btnDismissMismatch" class="btn-small">Dismiss</button>
+            <button type="button" id="btnRemoveMismatch" class="btn-small" style="color: var(--accent-color);">Remove Mismatched</button>
+        </div>
+    </div>
+
+    <!-- Permanently Anchored Viewer Toolbar -->
+    <div class="viewer-toolbar">
+        <div class="toolbar-group">
+            <button type="button" id="btnToggleOutline" class="tool-btn" title="Toggle Bookmarks Sidebar">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h7"/></svg>
+                Bookmarks
+            </button>
+            <button type="button" id="btnToggleComments" class="tool-btn active" title="Toggle Comments Sidebar">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Comments (<span id="totalCommentCount">0</span>)
+            </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <div class="toolbar-group">
+            <button type="button" class="tool-btn active" data-tool="select" title="Select text or right-click">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7 18 3-7 7-3L3 3z"/></svg>
+                Select
+            </button>
+            <button type="button" class="tool-btn" data-tool="highlight" title="Auto-Highlight Text">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                Highlight
+            </button>
+            <button type="button" class="tool-btn" data-tool="underline" title="Auto-Underline Text">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v7a6 6 0 0 0 6 6 6 6 0 0 0 6-6V3M4 21h16"/></svg>
+                Underline
+            </button>
+            <button type="button" class="tool-btn" data-tool="text_comment" title="Add Note to Text">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                Text Note
+            </button>
+            <button type="button" class="tool-btn" data-tool="point" title="Click to drop a pin note">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                Point Pin
+            </button>
+            <button type="button" class="tool-btn" data-tool="region" title="Drag to draw an area box">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"/></svg>
+                Area Box
+            </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <div class="toolbar-group">
+            <button type="button" id="btnPrevPage" class="tool-btn" title="Previous Page">◀</button>
+            <span id="pageIndicator" class="page-indicator">Page 0 / 0</span>
+            <button type="button" id="btnNextPage" class="tool-btn" title="Next Page">▶</button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <div class="toolbar-group">
+            <button type="button" id="btnZoomOut" class="tool-btn" title="Zoom Out">-</button>
+            <span id="zoomIndicator" style="font-size: 0.78rem; min-width: 40px; text-align: center;">125%</span>
+            <button type="button" id="btnZoomIn" class="tool-btn" title="Zoom In">+</button>
+            <button type="button" id="btnFitWidth" class="tool-btn" title="Fit Width">Fit</button>
+        </div>
+    </div>
+
+    <!-- Master Workspace: Fixed Sidebars + Scrollable PDF Canvas -->
+    <div class="viewer-workspace">
+        <!-- Left Sidebar: Bookmarks / Outline -->
+        <div id="outlineSidebar" class="viewer-sidebar collapsed">
+            <div class="sidebar-header">
+                <span>Bookmarks</span>
+                <button type="button" id="btnCloseOutline" class="btn-small">✕</button>
+            </div>
+            <div id="outlineContent" class="sidebar-content">
+                <div class="empty-state">No bookmarks found in this PDF.</div>
+            </div>
+        </div>
+
+        <!-- Independent PDF Scroll Container -->
+        <div id="pdfViewport" class="pdf-scroll-viewport" tabindex="0">
+            <div id="pdfEmptyPrompt" class="empty-state" style="color: #cbd5e0; margin-top: 140px;">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 10px;">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+                <div>Upload a PDF above to begin reading and annotating.</div>
+            </div>
+        </div>
+
+        <!-- Right Sidebar: Comments -->
+        <div id="commentsSidebar" class="viewer-sidebar right">
+            <div class="sidebar-header">
+                <span>Annotations & Notes</span>
+                <button type="button" id="btnCloseComments" class="btn-small">✕</button>
+            </div>
+            <div id="commentsContent" class="sidebar-content">
+                <div class="empty-state">No comments to display.</div>
+            </div>
+        </div>
+
+        <!-- Draggable Popover -->
+        <div id="commentPopover" class="comment-popover">
+            <div id="popoverHeader" class="popover-header">
+                <strong id="popoverAuthor">Author</strong>
+                <button type="button" id="btnClosePopover" class="btn-small" style="padding: 1px 4px;">✕</button>
+            </div>
+            <div class="popover-body">
+                <div id="popoverQuote" class="popover-quote">Selected text preview...</div>
+                <div id="popoverText" class="popover-comment-text">Comment body...</div>
+                <div id="popoverMeta" style="font-size: 0.7rem; color: #888;">Page 1 • Note</div>
+            </div>
+            <div id="popoverFooter" class="popover-footer">
+                <button type="button" id="btnEditPopover" class="btn-small">Edit</button>
+                <button type="button" id="btnDeletePopover" class="btn-small" style="color: var(--accent-color);">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Right-Click Context Menu -->
+    <div id="customContextMenu" class="custom-context-menu">
+        <div id="ctxTextActions">
+            <div class="context-menu-item" data-action="highlight">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#d97706"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                Highlight Selection
+            </div>
+            <div class="context-menu-item" data-action="underline">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#e53e3e"><path d="M6 3v7a6 6 0 0 0 6 6 6 6 0 0 0 6-6V3M4 21h16"/></svg>
+                Underline Selection
+            </div>
+            <div class="context-menu-item" data-action="comment">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#3182ce"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                Add Comment to Selection...
+            </div>
+            <div class="context-menu-item" data-action="copy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#4b5563"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                Copy Selected Text
+            </div>
+            <div class="context-menu-divider"></div>
+        </div>
+        <div id="ctxPageActions">
+            <div class="context-menu-item" data-action="point_note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#3182ce"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                Add Point Pin Here...
+            </div>
+            <div class="context-menu-item" data-action="region_note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#4a6fa5"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"/></svg>
+                Draw Area Box Here
+            </div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="zoom_in">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#4b5563"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                Zoom In (+)
+            </div>
+            <div class="context-menu-item" data-action="zoom_out">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#4b5563"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                Zoom Out (-)
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toastNotification" class="toast-notification">Notification</div>
+
+    <!-- Comment Modal Dialog -->
+    <div id="commentModal" class="modal-overlay">
+        <div class="modal-dialog">
+            <h3 id="modalTitle">Add Annotation Note</h3>
+            <div class="form-group" id="modalQuoteGroup">
+                <label>Target Selection:</label>
+                <div id="modalTargetQuote" style="font-style: italic; color: #555; background: #f5f5f5; padding: 6px 8px; border-radius: 4px; font-size: 0.8rem; max-height: 70px; overflow-y: auto;"></div>
+            </div>
+            <div class="form-group">
+                <label for="commentInputText">Your Note / Review Comment:</label>
+                <textarea id="commentInputText" class="form-control" placeholder="Enter review note or comments..."></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btnCancelComment" class="btn-small">Cancel</button>
+                <button type="button" id="btnSaveComment" class="btn-primary">Save Note</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Export Modal Dialog -->
+    <div id="exportModal" class="modal-overlay">
+        <div class="modal-dialog">
+            <h3>Export Session Comments to CSV</h3>
+            <div class="form-group">
+                <label for="exportAuthorName">Your Author / Reviewer Name:</label>
+                <input type="text" id="exportAuthorName" class="form-control" placeholder="e.g. Jane Doe" value="Reviewer">
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btnCancelExport" class="btn-small">Cancel</button>
+                <button type="button" id="btnConfirmExport" class="btn-primary success">Download CSV</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // State
+            let currentPdfDoc = null;
+            let currentPdfName = '';
+            let currentScale = 1.25;
+            let currentPageNum = 1;
+            let totalPages = 0;
+            let activeTool = 'select';
+            let activeAnnotationId = null;
+
+            let annotations = [];
+            let authorsMap = new Map();
+            let mismatchedCsvs = [];
+
+            let pendingAnnotationDraft = null;
+            let contextMenuTargetData = null;
+
+            const COLOR_PALETTE = [
+                '#3182ce', '#d97706', '#059669', '#7c3aed',
+                '#db2777', '#0891b2', '#ca8a04', '#4b5563'
+            ];
+
+            // DOM Elements
+            const pdfInput = document.getElementById('pdfInput');
+            const csvInput = document.getElementById('csvInput');
+            const pdfStatus = document.getElementById('pdfStatus');
+            const csvStatus = document.getElementById('csvStatus');
+            const activeDocTag = document.getElementById('activeDocTag');
+            const pdfViewport = document.getElementById('pdfViewport');
+            const pdfEmptyPrompt = document.getElementById('pdfEmptyPrompt');
+
+            const pageIndicator = document.getElementById('pageIndicator');
+            const zoomIndicator = document.getElementById('zoomIndicator');
+            const sessionCommentCount = document.getElementById('sessionCommentCount');
+            const totalCommentCount = document.getElementById('totalCommentCount');
+
+            const configDrawer = document.getElementById('configDrawer');
+            const btnToggleDrawer = document.getElementById('btnToggleDrawer');
+
+            const outlineSidebar = document.getElementById('outlineSidebar');
+            const outlineContent = document.getElementById('outlineContent');
+            const commentsSidebar = document.getElementById('commentsSidebar');
+            const commentsContent = document.getElementById('commentsContent');
+            const authorChipsList = document.getElementById('authorChipsList');
+
+            const mismatchBanner = document.getElementById('mismatchBanner');
+            const mismatchMessage = document.getElementById('mismatchMessage');
+            const btnDismissMismatch = document.getElementById('btnDismissMismatch');
+            const btnRemoveMismatch = document.getElementById('btnRemoveMismatch');
+
+            const commentPopover = document.getElementById('commentPopover');
+            const popoverAuthor = document.getElementById('popoverAuthor');
+            const popoverQuote = document.getElementById('popoverQuote');
+            const popoverText = document.getElementById('popoverText');
+            const popoverMeta = document.getElementById('popoverMeta');
+            const btnClosePopover = document.getElementById('btnClosePopover');
+            const btnEditPopover = document.getElementById('btnEditPopover');
+            const btnDeletePopover = document.getElementById('btnDeletePopover');
+
+            const customContextMenu = document.getElementById('customContextMenu');
+            const ctxTextActions = document.getElementById('ctxTextActions');
+            const toastNotification = document.getElementById('toastNotification');
+
+            const commentModal = document.getElementById('commentModal');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalTargetQuote = document.getElementById('modalTargetQuote');
+            const modalQuoteGroup = document.getElementById('modalQuoteGroup');
+            const commentInputText = document.getElementById('commentInputText');
+            const btnSaveComment = document.getElementById('btnSaveComment');
+            const btnCancelComment = document.getElementById('btnCancelComment');
+
+            const exportModal = document.getElementById('exportModal');
+            const exportAuthorName = document.getElementById('exportAuthorName');
+            const btnOpenExportModal = document.getElementById('btnOpenExportModal');
+            const btnConfirmExport = document.getElementById('btnConfirmExport');
+            const btnCancelExport = document.getElementById('btnCancelExport');
+
+            // Initialize Current User
+            authorsMap.set('Current User (You)', {
+                color: COLOR_PALETTE[0],
+                visible: true,
+                isCurrentUser: true
+            });
+
+            // Event Listeners
+            pdfInput.addEventListener('change', handlePdfUpload);
+            csvInput.addEventListener('change', handleCsvUpload);
+
+            btnToggleDrawer.addEventListener('click', () => {
+                configDrawer.classList.toggle('open');
+                btnToggleDrawer.classList.toggle('active');
+            });
+
+            document.getElementById('btnZoomIn').addEventListener('click', () => changeZoom(0.15));
+            document.getElementById('btnZoomOut').addEventListener('click', () => changeZoom(-0.15));
+            document.getElementById('btnFitWidth').addEventListener('click', fitToWidth);
+
+            document.getElementById('btnPrevPage').addEventListener('click', () => scrollToPage(currentPageNum - 1));
+            document.getElementById('btnNextPage').addEventListener('click', () => scrollToPage(currentPageNum + 1));
+
+            document.getElementById('btnToggleOutline').addEventListener('click', () => {
+                outlineSidebar.classList.toggle('collapsed');
+                document.getElementById('btnToggleOutline').classList.toggle('active');
+            });
+            document.getElementById('btnCloseOutline').addEventListener('click', () => {
+                outlineSidebar.classList.add('collapsed');
+                document.getElementById('btnToggleOutline').classList.remove('active');
+            });
+
+            document.getElementById('btnToggleComments').addEventListener('click', () => {
+                commentsSidebar.classList.toggle('collapsed');
+                document.getElementById('btnToggleComments').classList.toggle('active');
+            });
+            document.getElementById('btnCloseComments').addEventListener('click', () => {
+                commentsSidebar.classList.add('collapsed');
+                document.getElementById('btnToggleComments').classList.remove('active');
+            });
+
+            document.getElementById('btnSelectAllAuthors').addEventListener('click', () => toggleAllAuthors(true));
+            document.getElementById('btnSelectNoneAuthors').addEventListener('click', () => toggleAllAuthors(false));
+
+            btnClosePopover.addEventListener('click', hidePopover);
+            btnEditPopover.addEventListener('click', editActiveAnnotation);
+            btnDeletePopover.addEventListener('click', deleteActiveAnnotation);
+
+            btnCancelComment.addEventListener('click', () => { commentModal.classList.remove('active'); pendingAnnotationDraft = null; });
+            btnSaveComment.addEventListener('click', saveModalAnnotation);
+
+            btnOpenExportModal.addEventListener('click', () => exportModal.classList.add('active'));
+            btnCancelExport.addEventListener('click', () => exportModal.classList.remove('active'));
+            btnConfirmExport.addEventListener('click', executeExport);
+
+            btnDismissMismatch.addEventListener('click', () => mismatchBanner.classList.remove('active'));
+            btnRemoveMismatch.addEventListener('click', removeMismatchedAnnotations);
+
+            document.querySelectorAll('[data-tool]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('[data-tool]').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    activeTool = btn.getAttribute('data-tool');
+                });
+            });
+
+            pdfViewport.addEventListener('scroll', updateCurrentPageOnScroll);
+            setupDraggable(commentPopover, document.getElementById('popoverHeader'));
+
+            // Global Dismissal
+            document.addEventListener('click', (e) => {
+                if (!customContextMenu.contains(e.target)) hideContextMenu();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    hideContextMenu();
+                    hidePopover();
+                }
+            });
+
+            customContextMenu.querySelectorAll('.context-menu-item').forEach(item => {
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const action = item.getAttribute('data-action');
+                    handleContextMenuAction(action);
+                    hideContextMenu();
+                });
+            });
+
+            /* --- PDF Loading & Rendering --- */
+
+            async function handlePdfUpload(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                pdfStatus.textContent = `Loading ${file.name}...`;
+                pdfStatus.className = 'status-text';
+                currentPdfName = file.name;
+
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+                    currentPdfDoc = await loadingTask.promise;
+                    totalPages = currentPdfDoc.numPages;
+
+                    pdfStatus.textContent = `Loaded: ${file.name} (${totalPages} pages)`;
+                    pdfStatus.className = 'status-text success';
+
+                    activeDocTag.textContent = file.name;
+                    activeDocTag.style.display = 'inline-block';
+
+                    // Auto-close drawer to give maximum screen to PDF
+                    configDrawer.classList.remove('open');
+                    btnToggleDrawer.classList.remove('active');
+
+                    pdfEmptyPrompt.style.display = 'none';
+                    await renderAllPages();
+                    loadOutline();
+                    updateUI();
+                    validateImportedCsvs();
+                    showToast(`Opened ${file.name}`);
+                } catch (err) {
+                    pdfStatus.textContent = `Error: ${err.message}`;
+                    pdfStatus.className = 'status-text error';
+                }
+            }
+
+            async function renderAllPages() {
+                pdfViewport.innerHTML = '';
+                for (let i = 1; i <= totalPages; i++) {
+                    const pageContainer = document.createElement('div');
+                    pageContainer.className = 'pdf-page-container';
+                    pageContainer.id = `pageContainer_${i}`;
+                    pageContainer.setAttribute('data-page-number', i);
+
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'pdf-page-canvas';
+                    canvas.id = `pageCanvas_${i}`;
+
+                    const textLayer = document.createElement('div');
+                    textLayer.className = 'textLayer';
+                    textLayer.id = `textLayer_${i}`;
+
+                    const annotationLayer = document.createElement('div');
+                    annotationLayer.className = 'annotationLayer';
+                    annotationLayer.id = `annotationLayer_${i}`;
+
+                    const marquee = document.createElement('div');
+                    marquee.className = 'selection-marquee';
+                    marquee.id = `marquee_${i}`;
+
+                    pageContainer.appendChild(canvas);
+                    pageContainer.appendChild(textLayer);
+                    pageContainer.appendChild(annotationLayer);
+                    pageContainer.appendChild(marquee);
+                    pdfViewport.appendChild(pageContainer);
+
+                    await renderSinglePage(i);
+                    setupPageInteraction(pageContainer, i);
+                }
+                renderAllAnnotations();
+            }
+
+            async function renderSinglePage(pageNum) {
+                if (!currentPdfDoc) return;
+                const page = await currentPdfDoc.getPage(pageNum);
+                const viewport = page.getViewport({ scale: currentScale });
+
+                const canvas = document.getElementById(`pageCanvas_${pageNum}`);
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                const pageContainer = document.getElementById(`pageContainer_${pageNum}`);
+                pageContainer.style.width = `${viewport.width}px`;
+                pageContainer.style.height = `${viewport.height}px`;
+
+                await page.render({ canvasContext: context, viewport }).promise;
+
+                const textContent = await page.getTextContent();
+                const textLayer = document.getElementById(`textLayer_${pageNum}`);
+                textLayer.innerHTML = '';
+                textLayer.style.width = `${viewport.width}px`;
+                textLayer.style.height = `${viewport.height}px`;
+
+                pdfjsLib.renderTextLayer({
+                    textContentSource: textContent,
+                    container: textLayer,
+                    viewport: viewport,
+                    textDivs: []
+                });
+            }
+
+            async function loadOutline() {
+                outlineContent.innerHTML = '';
+                if (!currentPdfDoc) return;
+
+                try {
+                    const outline = await currentPdfDoc.getOutline();
+                    if (!outline || outline.length === 0) {
+                        outlineContent.innerHTML = '<div class="empty-state">No bookmarks found in this PDF.</div>';
+                        return;
+                    }
+
+                    outline.forEach(item => {
+                        const link = document.createElement('a');
+                        link.className = 'outline-item';
+                        link.textContent = item.title;
+                        link.addEventListener('click', async () => {
+                            if (typeof item.dest === 'string') {
+                                const dest = await currentPdfDoc.getDestination(item.dest);
+                                const pageIndex = await currentPdfDoc.getPageIndex(dest[0]);
+                                scrollToPage(pageIndex + 1);
+                            } else if (Array.isArray(item.dest)) {
+                                const pageIndex = await currentPdfDoc.getPageIndex(item.dest[0]);
+                                scrollToPage(pageIndex + 1);
+                            }
+                        });
+                        outlineContent.appendChild(link);
+                    });
+                } catch (e) {
+                    outlineContent.innerHTML = '<div class="empty-state">Unable to load outline.</div>';
+                }
+            }
+
+            function changeZoom(delta) {
+                if (!currentPdfDoc) return;
+                currentScale = Math.max(0.5, Math.min(3.0, currentScale + delta));
+                zoomIndicator.textContent = `${Math.round(currentScale * 100)}%`;
+                renderAllPages();
+            }
+
+            function fitToWidth() {
+                if (!currentPdfDoc) return;
+                const containerWidth = pdfViewport.clientWidth - 50;
+                currentPdfDoc.getPage(1).then(page => {
+                    const unscaledViewport = page.getViewport({ scale: 1.0 });
+                    currentScale = containerWidth / unscaledViewport.width;
+                    zoomIndicator.textContent = `${Math.round(currentScale * 100)}%`;
+                    renderAllPages();
+                });
+            }
+
+            // Strictly Scoped Page Scrolling (Never Touches Window Scroll)
+            function scrollToPage(num) {
+                if (num < 1 || num > totalPages) return;
+                const el = document.getElementById(`pageContainer_${num}`);
+                if (el) {
+                    const targetScroll = el.offsetTop - pdfViewport.offsetTop;
+                    pdfViewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
+                    currentPageNum = num;
+                    updatePageIndicator();
+                }
+            }
+
+            function updateCurrentPageOnScroll() {
+                const containers = document.querySelectorAll('.pdf-page-container');
+                const viewportTop = pdfViewport.scrollTop + pdfViewport.clientHeight / 3;
+
+                for (let container of containers) {
+                    const top = container.offsetTop;
+                    const bottom = top + container.offsetHeight;
+                    if (viewportTop >= top && viewportTop <= bottom) {
+                        const page = parseInt(container.getAttribute('data-page-number'), 10);
+                        if (page !== currentPageNum) {
+                            currentPageNum = page;
+                            updatePageIndicator();
+                        }
+                        break;
+                    }
+                }
+            }
+
+            function updatePageIndicator() {
+                pageIndicator.textContent = `Page ${currentPageNum} / ${totalPages}`;
+            }
+
+            /* --- Interactions & Context Menu --- */
+
+            function setupPageInteraction(pageContainer, pageNum) {
+                let isDragging = false;
+                let startX = 0, startY = 0;
+                const marquee = document.getElementById(`marquee_${pageNum}`);
+
+                pageContainer.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+
+                    const rect = pageContainer.getBoundingClientRect();
+                    const clickX = e.clientX - rect.left;
+                    const clickY = e.clientY - rect.top;
+                    const normX = Math.max(0, Math.min(1, clickX / rect.width));
+                    const normY = Math.max(0, Math.min(1, clickY / rect.height));
+
+                    const selection = window.getSelection();
+                    const selectedText = selection ? selection.toString().trim() : '';
+
+                    let selPayload = null;
+                    if (selectedText && selection.rangeCount > 0) {
+                        const range = selection.getRangeAt(0);
+                        const selRect = range.getBoundingClientRect();
+                        selPayload = {
+                            selectedText: selectedText,
+                            normX: Math.max(0, (selRect.left - rect.left) / rect.width),
+                            normY: Math.max(0, (selRect.top - rect.top) / rect.height),
+                            normW: Math.min(1.0, selRect.width / rect.width),
+                            normH: Math.min(1.0, selRect.height / rect.height)
+                        };
+                    }
+
+                    contextMenuTargetData = { page: pageNum, normX, normY, selection: selPayload };
+                    showContextMenu(e.clientX, e.clientY, !!selPayload);
+                });
+
+                pageContainer.addEventListener('mousedown', (e) => {
+                    if (e.button === 0 && activeTool === 'region') {
+                        isDragging = true;
+                        const rect = pageContainer.getBoundingClientRect();
+                        startX = e.clientX - rect.left;
+                        startY = e.clientY - rect.top;
+                        marquee.style.left = `${startX}px`;
+                        marquee.style.top = `${startY}px`;
+                        marquee.style.width = '0px';
+                        marquee.style.height = '0px';
+                        marquee.style.display = 'block';
+                    }
+                });
+
+                pageContainer.addEventListener('mousemove', (e) => {
+                    if (isDragging && activeTool === 'region') {
+                        const rect = pageContainer.getBoundingClientRect();
+                        const currentX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                        const currentY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+
+                        marquee.style.left = `${Math.min(startX, currentX)}px`;
+                        marquee.style.top = `${Math.min(startY, currentY)}px`;
+                        marquee.style.width = `${Math.abs(currentX - startX)}px`;
+                        marquee.style.height = `${Math.abs(currentY - startY)}px`;
+                    }
+                });
+
+                pageContainer.addEventListener('mouseup', (e) => {
+                    if (e.button !== 0) return;
+                    const rect = pageContainer.getBoundingClientRect();
+
+                    if (isDragging && activeTool === 'region') {
+                        isDragging = false;
+                        marquee.style.display = 'none';
+
+                        const currentX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                        const currentY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                        const width = Math.abs(currentX - startX);
+                        const height = Math.abs(currentY - startY);
+
+                        if (width > 15 && height > 15) {
+                            openCreateCommentModal({
+                                type: 'region',
+                                page: pageNum,
+                                normX: Math.min(startX, currentX) / rect.width,
+                                normY: Math.min(startY, currentY) / rect.height,
+                                normW: width / rect.width,
+                                normH: height / rect.height,
+                                selectedText: '[Selected Region Box]'
+                            });
+                        }
+                    } else if (activeTool === 'point') {
+                        const clickX = e.clientX - rect.left;
+                        const clickY = e.clientY - rect.top;
+                        openCreateCommentModal({
+                            type: 'point',
+                            page: pageNum,
+                            normX: clickX / rect.width,
+                            normY: clickY / rect.height,
+                            normW: 0.03, normH: 0.03,
+                            selectedText: '[Point Marker]'
+                        });
+                    } else if (['highlight', 'underline', 'text_comment'].includes(activeTool)) {
+                        handleTextSelection(pageNum, pageContainer);
+                    }
+                });
+            }
+
+            function showContextMenu(x, y, hasSelection) {
+                ctxTextActions.style.display = hasSelection ? 'block' : 'none';
+                customContextMenu.style.display = 'block';
+
+                const menuWidth = customContextMenu.offsetWidth || 190;
+                const menuHeight = customContextMenu.offsetHeight || 180;
+                const posX = (x + menuWidth > window.innerWidth) ? (x - menuWidth) : x;
+                const posY = (y + menuHeight > window.innerHeight) ? (y - menuHeight) : y;
+
+                customContextMenu.style.left = `${posX}px`;
+                customContextMenu.style.top = `${posY}px`;
+            }
+
+            function hideContextMenu() { customContextMenu.style.display = 'none'; }
+
+            function handleContextMenuAction(action) {
+                if (!contextMenuTargetData) return;
+                const target = contextMenuTargetData;
+
+                switch (action) {
+                    case 'highlight':
+                        if (target.selection) {
+                            addDirectAnnotation({
+                                type: 'highlight', page: target.page,
+                                selectedText: target.selection.selectedText,
+                                normX: target.selection.normX, normY: target.selection.normY,
+                                normW: target.selection.normW, normH: target.selection.normH
+                            });
+                            showToast('Highlighted text');
+                        }
+                        break;
+                    case 'underline':
+                        if (target.selection) {
+                            addDirectAnnotation({
+                                type: 'underline', page: target.page,
+                                selectedText: target.selection.selectedText,
+                                normX: target.selection.normX, normY: target.selection.normY,
+                                normW: target.selection.normW, normH: target.selection.normH
+                            });
+                            showToast('Underlined text');
+                        }
+                        break;
+                    case 'comment':
+                        if (target.selection) {
+                            openCreateCommentModal({
+                                type: 'text_comment', page: target.page,
+                                selectedText: target.selection.selectedText,
+                                normX: target.selection.normX, normY: target.selection.normY,
+                                normW: target.selection.normW, normH: target.selection.normH
+                            });
+                        }
+                        break;
+                    case 'copy':
+                        if (target.selection) {
+                            navigator.clipboard.writeText(target.selection.selectedText).then(() => {
+                                showToast('Copied to clipboard');
+                            });
+                        }
+                        break;
+                    case 'point_note':
+                        openCreateCommentModal({
+                            type: 'point', page: target.page,
+                            normX: target.normX, normY: target.normY,
+                            normW: 0.03, normH: 0.03,
+                            selectedText: `[Point on Page ${target.page}]`
+                        });
+                        break;
+                    case 'region_note':
+                        openCreateCommentModal({
+                            type: 'region', page: target.page,
+                            normX: Math.max(0.05, target.normX - 0.1),
+                            normY: Math.max(0.05, target.normY - 0.05),
+                            normW: 0.25, normH: 0.12,
+                            selectedText: `[Area on Page ${target.page}]`
+                        });
+                        break;
+                    case 'zoom_in': changeZoom(0.15); break;
+                    case 'zoom_out': changeZoom(-0.15); break;
+                }
+            }
+
+            function handleTextSelection(pageNum, pageContainer) {
+                const selection = window.getSelection();
+                if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+
+                const text = selection.toString().trim();
+                if (!text) return;
+
+                const range = selection.getRangeAt(0);
+                const rect = pageContainer.getBoundingClientRect();
+                const selRect = range.getBoundingClientRect();
+
+                if (selRect.width === 0 || selRect.bottom < rect.top || selRect.top > rect.bottom) return;
+
+                const normX = Math.max(0, (selRect.left - rect.left) / rect.width);
+                const normY = Math.max(0, (selRect.top - rect.top) / rect.height);
+                const normW = Math.min(1.0, selRect.width / rect.width);
+                const normH = Math.min(1.0, selRect.height / rect.height);
+
+                if (activeTool === 'highlight') {
+                    addDirectAnnotation({ type: 'highlight', page: pageNum, selectedText: text, normX, normY, normW, normH });
+                    selection.removeAllRanges();
+                    showToast('Highlighted text');
+                } else if (activeTool === 'underline') {
+                    addDirectAnnotation({ type: 'underline', page: pageNum, selectedText: text, normX, normY, normW, normH });
+                    selection.removeAllRanges();
+                    showToast('Underlined text');
+                } else if (activeTool === 'text_comment') {
+                    openCreateCommentModal({ type: 'text_comment', page: pageNum, selectedText: text, normX, normY, normW, normH });
+                    selection.removeAllRanges();
+                }
+            }
+
+            function addDirectAnnotation(data) {
+                const newAnn = {
+                    id: 'ann_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    pdfName: currentPdfName || 'document.pdf',
+                    author: 'Current User (You)',
+                    timestamp: formatTimestamp(new Date()),
+                    page: data.page,
+                    type: data.type,
+                    selectedText: data.selectedText || '',
+                    comment: data.comment || '',
+                    normX: data.normX, normY: data.normY,
+                    normW: data.normW, normH: data.normH,
+                    color: authorsMap.get('Current User (You)').color,
+                    createdByCurrentUser: true
+                };
+
+                annotations.push(newAnn);
+                renderAllAnnotations();
+                updateUI();
+            }
+
+            function openCreateCommentModal(draft) {
+                pendingAnnotationDraft = draft;
+                modalTitle.textContent = draft.type === 'region' ? 'Add Area Note' : draft.type === 'point' ? 'Add Point Note' : 'Add Comment';
+                modalTargetQuote.textContent = draft.selectedText || 'Selected location';
+                modalQuoteGroup.style.display = draft.selectedText ? 'block' : 'none';
+                commentInputText.value = '';
+                commentModal.classList.add('active');
+                setTimeout(() => commentInputText.focus(), 100);
+            }
+
+            function saveModalAnnotation() {
+                const commentText = commentInputText.value.trim();
+                if (!commentText && pendingAnnotationDraft.type !== 'highlight' && pendingAnnotationDraft.type !== 'underline') {
+                    alert('Please enter a comment.');
+                    return;
+                }
+
+                const newAnn = {
+                    id: 'ann_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    pdfName: currentPdfName || 'document.pdf',
+                    author: 'Current User (You)',
+                    timestamp: formatTimestamp(new Date()),
+                    page: pendingAnnotationDraft.page,
+                    type: pendingAnnotationDraft.type,
+                    selectedText: pendingAnnotationDraft.selectedText || '',
+                    comment: commentText,
+                    normX: pendingAnnotationDraft.normX,
+                    normY: pendingAnnotationDraft.normY,
+                    normW: pendingAnnotationDraft.normW,
+                    normH: pendingAnnotationDraft.normH,
+                    color: authorsMap.get('Current User (You)').color,
+                    createdByCurrentUser: true
+                };
+
+                annotations.push(newAnn);
+                commentModal.classList.remove('active');
+                pendingAnnotationDraft = null;
+
+                renderAllAnnotations();
+                updateUI();
+                highlightAnnotationInSidebar(newAnn.id);
+                showToast('Note saved');
+            }
+
+            /* --- Rendering Annotations & Scoped Sidebar Scrolling --- */
+
+            function renderAllAnnotations() {
+                document.querySelectorAll('.annotationLayer').forEach(el => el.innerHTML = '');
+
+                const visibleAnnotations = annotations.filter(ann => {
+                    const authorInfo = authorsMap.get(ann.author);
+                    return authorInfo ? authorInfo.visible : true;
+                });
+
+                visibleAnnotations.forEach(ann => {
+                    const layer = document.getElementById(`annotationLayer_${ann.page}`);
+                    if (!layer) return;
+
+                    const marker = document.createElement('div');
+                    marker.className = `annotation-marker marker-${ann.type}`;
+                    marker.id = `marker_${ann.id}`;
+                    marker.setAttribute('data-id', ann.id);
+
+                    marker.style.left = `${ann.normX * 100}%`;
+                    marker.style.top = `${ann.normY * 100}%`;
+
+                    if (ann.type === 'point') {
+                        marker.style.backgroundColor = ann.color || '#3182ce';
+                        marker.innerHTML = `
+                            <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                            <span class="marker-author-badge">${escapeHtml(ann.author)}</span>
+                        `;
+                    } else {
+                        marker.style.width = `${ann.normW * 100}%`;
+                        marker.style.height = `${ann.normH * 100}%`;
+                        if (ann.type === 'highlight') {
+                            marker.style.backgroundColor = hexToRgba(ann.color || '#ecc94b', 0.38);
+                        } else if (ann.type === 'underline') {
+                            marker.style.borderBottom = `2.5px solid ${ann.color || '#e53e3e'}`;
+                        } else if (ann.type === 'region') {
+                            marker.style.borderColor = ann.color || '#3182ce';
+                            marker.style.backgroundColor = hexToRgba(ann.color || '#3182ce', 0.15);
+                        } else if (ann.type === 'text_comment') {
+                            marker.style.backgroundColor = hexToRgba(ann.color || '#3182ce', 0.3);
+                            marker.style.borderBottom = `2px solid ${ann.color || '#3182ce'}`;
+                        }
+                        marker.innerHTML = `<span class="marker-author-badge">${escapeHtml(ann.author)}</span>`;
+                    }
+
+                    marker.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        showAnnotationPopover(ann, marker);
+                    });
+
+                    layer.appendChild(marker);
+                });
+
+                renderCommentsSidebar();
+            }
+
+            function renderCommentsSidebar() {
+                commentsContent.innerHTML = '';
+                const visibleAnnotations = annotations.filter(ann => {
+                    const authorInfo = authorsMap.get(ann.author);
+                    return (authorInfo ? authorInfo.visible : true) && (ann.comment || ann.type === 'highlight' || ann.type === 'underline');
+                });
+
+                if (visibleAnnotations.length === 0) {
+                    commentsContent.innerHTML = '<div class="empty-state">No annotations match the selected filters.</div>';
+                    return;
+                }
+
+                visibleAnnotations.sort((a, b) => (a.page - b.page) || (a.normY - b.normY));
+
+                visibleAnnotations.forEach(ann => {
+                    const card = document.createElement('div');
+                    card.className = 'comment-card';
+                    card.id = `sidebar_card_${ann.id}`;
+                    card.style.borderLeftColor = ann.color || '#4a6fa5';
+
+                    const typeLabel = ann.type.replace('_', ' ').toUpperCase();
+                    card.innerHTML = `
+                        <div class="comment-card-top">
+                            <span class="comment-card-author">
+                                <span class="author-color-dot" style="background:${ann.color}"></span>
+                                ${escapeHtml(ann.author)}
+                            </span>
+                            <span>p. ${ann.page} • ${escapeHtml(typeLabel)}</span>
+                        </div>
+                        ${ann.selectedText ? `<div class="comment-card-quote">"${escapeHtml(ann.selectedText)}"</div>` : ''}
+                        <div class="comment-card-text">${escapeHtml(ann.comment || '(Highlight / Underline)')}</div>
+                    `;
+
+                    card.addEventListener('click', () => {
+                        navigateToAnnotation(ann);
+                    });
+
+                    commentsContent.appendChild(card);
+                });
+            }
+
+            function navigateToAnnotation(ann) {
+                scrollToPage(ann.page);
+                setTimeout(() => {
+                    const marker = document.getElementById(`marker_${ann.id}`);
+                    if (marker) {
+                        showAnnotationPopover(ann, marker);
+                        const targetScroll = marker.offsetTop - (pdfViewport.clientHeight / 2);
+                        pdfViewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
+                    }
+                }, 180);
+                highlightAnnotationInSidebar(ann.id);
+            }
+
+            // Strictly Scoped Sidebar Scrolling (Eliminates Jumps)
+            function highlightAnnotationInSidebar(id) {
+                document.querySelectorAll('.comment-card').forEach(c => c.classList.remove('active'));
+                const card = document.getElementById(`sidebar_card_${id}`);
+                if (card) {
+                    card.classList.add('active');
+                    const topPos = card.offsetTop - commentsContent.offsetTop;
+                    commentsContent.scrollTo({ top: topPos - 10, behavior: 'smooth' });
+                }
+            }
+
+            /* --- Popover Management --- */
+
+            function showAnnotationPopover(ann, markerEl) {
+                activeAnnotationId = ann.id;
+                popoverAuthor.textContent = ann.author;
+                popoverQuote.textContent = ann.selectedText ? `"${ann.selectedText}"` : '(Point/Region note)';
+                popoverQuote.style.display = ann.selectedText ? 'block' : 'none';
+                popoverText.textContent = ann.comment || '(No written note attached)';
+                popoverMeta.textContent = `Page ${ann.page} • ${ann.timestamp || 'Session'} • ${ann.type.toUpperCase()}`;
+
+                btnEditPopover.style.display = ann.createdByCurrentUser ? 'inline-block' : 'none';
+                btnDeletePopover.style.display = ann.createdByCurrentUser ? 'inline-block' : 'none';
+
+                const workspaceRect = document.querySelector('.viewer-workspace').getBoundingClientRect();
+                const markerRect = markerEl.getBoundingClientRect();
+
+                let popLeft = markerRect.right - workspaceRect.left + 12;
+                let popTop = markerRect.top - workspaceRect.top;
+
+                if (popLeft + 280 > workspaceRect.width) {
+                    popLeft = Math.max(10, markerRect.left - workspaceRect.left - 285);
+                }
+                if (popTop + 180 > workspaceRect.height) {
+                    popTop = Math.max(10, workspaceRect.height - 200);
+                }
+
+                commentPopover.style.left = `${popLeft}px`;
+                commentPopover.style.top = `${popTop}px`;
+                commentPopover.style.display = 'block';
+
+                document.querySelectorAll('.annotation-marker').forEach(m => m.classList.remove('active'));
+                markerEl.classList.add('active');
+                highlightAnnotationInSidebar(ann.id);
+            }
+
+            function hidePopover() {
+                commentPopover.style.display = 'none';
+                activeAnnotationId = null;
+                document.querySelectorAll('.annotation-marker').forEach(m => m.classList.remove('active'));
+            }
+
+            function editActiveAnnotation() {
+                const ann = annotations.find(a => a.id === activeAnnotationId);
+                if (!ann || !ann.createdByCurrentUser) return;
+
+                hidePopover();
+                openCreateCommentModal({
+                    page: ann.page, type: ann.type, selectedText: ann.selectedText,
+                    normX: ann.normX, normY: ann.normY, normW: ann.normW, normH: ann.normH
+                });
+                commentInputText.value = ann.comment;
+                annotations = annotations.filter(a => a.id !== ann.id);
+            }
+
+            function deleteActiveAnnotation() {
+                if (!confirm('Delete this annotation?')) return;
+                annotations = annotations.filter(a => a.id !== activeAnnotationId);
+                hidePopover();
+                renderAllAnnotations();
+                updateUI();
+                showToast('Annotation deleted');
+            }
+
+            /* --- CSV Import & Validation --- */
+
+            function handleCsvUpload(e) {
+                const files = Array.from(e.target.files);
+                if (files.length === 0) return;
+
+                let importedCount = 0;
+                let processedFiles = 0;
+                mismatchedCsvs = [];
+
+                files.forEach(file => {
+                    Papa.parse(file, {
+                        header: true,
+                        skipEmptyLines: true,
+                        complete: (results) => {
+                            processedFiles++;
+                            if (results.data && results.data.length > 0) {
+                                importedCount += processCsvRows(results.data, file.name);
+                            }
+
+                            if (processedFiles === files.length) {
+                                csvStatus.textContent = `Imported ${importedCount} comments from ${files.length} file(s).`;
+                                csvStatus.className = 'status-text success';
+                                validateImportedCsvs();
+                                renderAuthorFilters();
+                                renderAllAnnotations();
+                                updateUI();
+                                showToast(`Imported ${importedCount} comments`);
+                            }
+                        },
+                        error: (err) => {
+                            processedFiles++;
+                            csvStatus.textContent = `Error: ${err.message}`;
+                            csvStatus.className = 'status-text error';
+                        }
+                    });
+                });
+            }
+
+            function processCsvRows(rows, sourceFileName) {
+                let validCount = 0;
+
+                rows.forEach((row, idx) => {
+                    const pdfName = row.pdf_name || row.pdfName || row.filename || '';
+                    const author = (row.author || 'Reviewer ' + (authorsMap.size + 1)).trim();
+                    const page = parseInt(row.page || '1', 10);
+                    const type = row.type || 'text_comment';
+                    const comment = row.comment || '';
+                    const selectedText = row.selected_text || row.selectedText || '';
+                    const normX = parseFloat(row.norm_x || row.x || '0.1');
+                    const normY = parseFloat(row.norm_y || row.y || '0.1');
+                    const normW = parseFloat(row.norm_w || row.w || '0.3');
+                    const normH = parseFloat(row.norm_h || row.h || '0.04');
+                    const timestamp = row.timestamp || formatTimestamp(new Date());
+                    const id = row.id || `imported_${Date.now()}_${idx}`;
+
+                    if (!authorsMap.has(author)) {
+                        authorsMap.set(author, {
+                            color: COLOR_PALETTE[authorsMap.size % COLOR_PALETTE.length],
+                            visible: true,
+                            isCurrentUser: false
+                        });
+                    }
+
+                    annotations.push({
+                        id, pdfName, sourceCsvFile: sourceFileName, author, timestamp,
+                        page: isNaN(page) ? 1 : page, type, selectedText, comment,
+                        normX: isNaN(normX) ? 0.1 : normX, normY: isNaN(normY) ? 0.1 : normY,
+                        normW: isNaN(normW) ? 0.2 : normW, normH: isNaN(normH) ? 0.04 : normH,
+                        color: authorsMap.get(author).color, createdByCurrentUser: false
+                    });
+                    validCount++;
+                });
+
+                return validCount;
+            }
+
+            function validateImportedCsvs() {
+                if (!currentPdfName) return;
+
+                mismatchedCsvs = [];
+                annotations.forEach(ann => {
+                    if (!ann.createdByCurrentUser && ann.pdfName) {
+                        const sanitize = str => str.toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (sanitize(ann.pdfName) !== sanitize(currentPdfName)) {
+                            if (!mismatchedCsvs.includes(ann.sourceCsvFile || ann.pdfName)) {
+                                mismatchedCsvs.push(ann.sourceCsvFile || ann.pdfName);
+                            }
+                        }
+                    }
+                });
+
+                if (mismatchedCsvs.length > 0) {
+                    mismatchMessage.innerHTML = `<strong>Mismatch:</strong> CSV references [<em>${escapeHtml(mismatchedCsvs.join(', '))}</em>], active is [<em>${escapeHtml(currentPdfName)}</em>].`;
+                    mismatchBanner.classList.add('active');
+                } else {
+                    mismatchBanner.classList.remove('active');
+                }
+            }
+
+            function removeMismatchedAnnotations() {
+                annotations = annotations.filter(ann => {
+                    if (ann.createdByCurrentUser || !ann.pdfName || !currentPdfName) return true;
+                    const sanitize = str => str.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    return sanitize(ann.pdfName) === sanitize(currentPdfName);
+                });
+                mismatchBanner.classList.remove('active');
+                renderAuthorFilters();
+                renderAllAnnotations();
+                updateUI();
+                showToast('Removed mismatched annotations');
+            }
+
+            /* --- Author Filters --- */
+
+            function renderAuthorFilters() {
+                authorChipsList.innerHTML = '';
+
+                authorsMap.forEach((info, author) => {
+                    const chip = document.createElement('label');
+                    chip.className = 'author-chip';
+                    chip.innerHTML = `
+                        <input type="checkbox" ${info.visible ? 'checked' : ''} data-author="${escapeHtml(author)}">
+                        <span class="author-color-dot" style="background:${info.color}"></span>
+                        <span>${escapeHtml(author)}</span>
+                    `;
+
+                    chip.querySelector('input').addEventListener('change', (e) => {
+                        info.visible = e.target.checked;
+                        renderAllAnnotations();
+                    });
+
+                    authorChipsList.appendChild(chip);
+                });
+            }
+
+            function toggleAllAuthors(visible) {
+                authorsMap.forEach(info => info.visible = visible);
+                renderAuthorFilters();
+                renderAllAnnotations();
+            }
+
+            /* --- CSV Export --- */
+
+            function executeExport() {
+                const authorName = exportAuthorName.value.trim() || 'Reviewer';
+                const userAnnotations = annotations.filter(a => a.createdByCurrentUser);
+
+                if (userAnnotations.length === 0) {
+                    alert('No session comments to export.');
+                    exportModal.classList.remove('active');
+                    return;
+                }
+
+                const exportRows = userAnnotations.map(ann => ({
+                    id: ann.id,
+                    pdf_name: currentPdfName || 'document.pdf',
+                    author: authorName,
+                    timestamp: ann.timestamp,
+                    page: ann.page,
+                    type: ann.type,
+                    selected_text: ann.selectedText,
+                    comment: ann.comment,
+                    norm_x: ann.normX.toFixed(4),
+                    norm_y: ann.normY.toFixed(4),
+                    norm_w: ann.normW.toFixed(4),
+                    norm_h: ann.normH.toFixed(4),
+                    color: ann.color
+                }));
+
+                const csvString = Papa.unparse(exportRows);
+                const sanitizedAuthor = authorName.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const timestampStr = getFormattedDateStamp(new Date());
+                const fileName = `pdf_annotation_${sanitizedAuthor}_${timestampStr}.csv`;
+
+                const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.setAttribute('href', url);
+                link.setAttribute('download', fileName);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                exportModal.classList.remove('active');
+                showToast(`Exported ${fileName}`);
+            }
+
+            /* --- Utilities & Notifications --- */
+
+            function showToast(msg) {
+                toastNotification.textContent = msg;
+                toastNotification.style.display = 'block';
+                setTimeout(() => { toastNotification.style.display = 'none'; }, 2200);
+            }
+
+            function updateUI() {
+                const userCount = annotations.filter(a => a.createdByCurrentUser).length;
+                sessionCommentCount.textContent = userCount;
+                totalCommentCount.textContent = annotations.length;
+                btnOpenExportModal.disabled = userCount === 0;
+            }
+
+            function formatTimestamp(date) {
+                return date.toISOString().replace('T', ' ').substr(0, 19);
+            }
+
+            function getFormattedDateStamp(date) {
+                const pad = n => String(n).padStart(2, '0');
+                const yyyy = date.getFullYear();
+                const MM = pad(date.getMonth() + 1);
+                const dd = pad(date.getDate());
+                const hh = pad(date.getHours());
+                const mm = pad(date.getMinutes());
+                const ss = pad(date.getSeconds());
+                return `${yyyy}${MM}${dd}_${hh}${mm}${ss}`;
+            }
+
+            function escapeHtml(str) {
+                if (!str) return '';
+                return str.replace(/&/g, '&amp;')
+                          .replace(/</g, '&lt;')
+                          .replace(/>/g, '&gt;')
+                          .replace(/"/g, '&quot;')
+                          .replace(/'/g, '&#039;');
+            }
+
+            function hexToRgba(hex, alpha) {
+                hex = hex.replace('#', '');
+                if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+                const r = parseInt(hex.substring(0, 2), 16) || 74;
+                const g = parseInt(hex.substring(2, 4), 16) || 111;
+                const b = parseInt(hex.substring(4, 6), 16) || 165;
+                return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            }
+
+            function setupDraggable(el, handle) {
+                let isDragging = false;
+                let startX = 0, startY = 0;
+                let initialLeft = 0, initialTop = 0;
+
+                handle.addEventListener('mousedown', (e) => {
+                    isDragging = true;
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    initialLeft = el.offsetLeft;
+                    initialTop = el.offsetTop;
+                    document.body.style.userSelect = 'none';
+                });
+
+                document.addEventListener('mousemove', (e) => {
+                    if (!isDragging) return;
+                    const dx = e.clientX - startX;
+                    const dy = e.clientY - startY;
+                    el.style.left = `${initialLeft + dx}px`;
+                    el.style.top = `${initialTop + dy}px`;
+                });
+
+                document.addEventListener('mouseup', () => {
+                    if (isDragging) {
+                        isDragging = false;
+                        document.body.style.userSelect = '';
+                    }
+                });
+            }
+        });
+    </script>
+
+    <p class="subtitle">
+        <strong>Note:</strong> This is a static web page that <strong>runs locally</strong> in your browser — <em>no data is
+        sent to any server</em>. If preferred, you can also download it as an HTML file and run it offline or clone from <a
+            href="https://github.com/janakanuwan/Web-Tools" target="_blank" rel="noopener noreferrer">Web-Tools</a> (MIT
+        License).
+    </p>
+</body>
+</html>
