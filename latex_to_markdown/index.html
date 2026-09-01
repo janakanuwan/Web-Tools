@@ -322,8 +322,8 @@
             res = replaceLatexCommand(res, 'footnote', ' (', ')');
 
             // Systematically unwrap unknown multi-argument commands (e.g., \quoteby{P13}{quote})
-            res = res.replace(/\\([a-zA-Z]+)(?:\{([^{}]*)\})+/g, (match, cmd) => {
-                if (['begin', 'end', 'caption', 'label', 'ref', 'cite', 'href', 'url', 'multicolumn'].includes(cmd)) {
+            res = res.replace(/\\([a-zA-Z]+)(?:\{([^{}]*)\}){2,}/g, (match, cmd) => {
+                if (['begin', 'end', 'caption', 'label', 'ref', 'cite', 'href', 'url', 'multicolumn', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'].includes(cmd)) {
                     return match;
                 }
                 // Extract content inside every adjacent {arg}
@@ -346,6 +346,7 @@
             res = res.replace(/\\cite{([^{}]+)}/g, '[$1]');
 
             // 5. Common typography replacements
+            res = res.replace(/(?<!\\)~/g, ' '); // Converts unescaped tildes to spaces
             res = res.replace(/\\[ ,;]/g, ' ');
             res = res.replace(/``|''/g, '"');
             res = res.replace(/`|'/g, "'");
