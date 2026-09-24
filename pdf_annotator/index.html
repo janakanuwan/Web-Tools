@@ -6,7 +6,8 @@
     <title>PDF Annotation & Comment Tool</title>
     <link rel="icon" href="https://nuwanjanaka.info/wp-content/uploads/2016/10/cropped-SiteIcon1-180x180.png" type="image/png">
 
-    <!-- External Libraries: PDF.js & PapaParse -->
+    <!-- External Libraries: PDF.js Viewer CSS, PDF.js & PapaParse -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf_viewer.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 
@@ -368,6 +369,7 @@
             display: flex;
             flex-direction: column;
             gap: 8px;
+            position: relative;
         }
 
         /* Isolated Scrollable PDF Viewport */
@@ -1219,7 +1221,6 @@
                     activeDocTag.textContent = file.name;
                     activeDocTag.style.display = 'inline-block';
 
-                    // Auto-close drawer to give maximum screen to PDF
                     configDrawer.classList.remove('open');
                     btnToggleDrawer.classList.remove('active');
 
@@ -1292,6 +1293,7 @@
                 textLayer.innerHTML = '';
                 textLayer.style.width = `${viewport.width}px`;
                 textLayer.style.height = `${viewport.height}px`;
+                textLayer.style.setProperty('--scale-factor', currentScale);
 
                 pdfjsLib.renderTextLayer({
                     textContentSource: textContent,
@@ -1351,7 +1353,7 @@
                 });
             }
 
-            // Strictly Scoped Page Scrolling (Never Touches Window Scroll)
+            // Page Navigation
             function scrollToPage(num) {
                 if (num < 1 || num > totalPages) return;
                 const el = document.getElementById(`pageContainer_${num}`);
@@ -1385,6 +1387,44 @@
                 pageIndicator.textContent = `Page ${currentPageNum} / ${totalPages}`;
             }
 
+            /* --- Selection Bounds Math --- */
+
+            function getSelectionRectPayload(range, containerRect, selectedText) {
+                const clientRects = Array.from(range.getClientRects()).filter(
+                    r => r.width > 0 && r.height > 0 &&
+                         r.right > containerRect.left && r.left < containerRect.right &&
+                         r.bottom > containerRect.top && r.top < containerRect.bottom
+                );
+
+                if (clientRects.length === 0) return null;
+
+                let minLeft = Infinity, minTop = Infinity, maxRight = -Infinity, maxBottom = -Infinity;
+                clientRects.forEach(r => {
+                    if (r.left < minLeft) minLeft = r.left;
+                    if (r.top < minTop) minTop = r.top;
+                    if (r.right > maxRight) maxRight = r.right;
+                    if (r.bottom > maxBottom) maxBottom = r.bottom;
+                });
+
+                const left = Math.max(containerRect.left, minLeft);
+                const top = Math.max(containerRect.top, minTop);
+                const right = Math.min(containerRect.right, maxRight);
+                const bottom = Math.min(containerRect.bottom, maxBottom);
+
+                const width = right - left;
+                const height = bottom - top;
+
+                if (width <= 0 || height <= 0) return null;
+
+                return {
+                    selectedText: selectedText,
+                    normX: Math.max(0, (left - containerRect.left) / containerRect.width),
+                    normY: Math.max(0, (top - containerRect.top) / containerRect.height),
+                    normW: Math.min(1.0, width / containerRect.width),
+                    normH: Math.min(1.0, height / containerRect.height)
+                };
+            }
+
             /* --- Interactions & Context Menu --- */
 
             function setupPageInteraction(pageContainer, pageNum) {
@@ -1408,14 +1448,7 @@
                     let selPayload = null;
                     if (selectedText && selection.rangeCount > 0) {
                         const range = selection.getRangeAt(0);
-                        const selRect = range.getBoundingClientRect();
-                        selPayload = {
-                            selectedText: selectedText,
-                            normX: Math.max(0, (selRect.left - rect.left) / rect.width),
-                            normY: Math.max(0, (selRect.top - rect.top) / rect.height),
-                            normW: Math.min(1.0, selRect.width / rect.width),
-                            normH: Math.min(1.0, selRect.height / rect.height)
-                        };
+                        selPayload = getSelectionRectPayload(range, rect, selectedText);
                     }
 
                     contextMenuTargetData = { page: pageNum, normX, normY, selection: selPayload };
@@ -1580,14 +1613,11 @@
 
                 const range = selection.getRangeAt(0);
                 const rect = pageContainer.getBoundingClientRect();
-                const selRect = range.getBoundingClientRect();
 
-                if (selRect.width === 0 || selRect.bottom < rect.top || selRect.top > rect.bottom) return;
+                const selPayload = getSelectionRectPayload(range, rect, text);
+                if (!selPayload) return;
 
-                const normX = Math.max(0, (selRect.left - rect.left) / rect.width);
-                const normY = Math.max(0, (selRect.top - rect.top) / rect.height);
-                const normW = Math.min(1.0, selRect.width / rect.width);
-                const normH = Math.min(1.0, selRect.height / rect.height);
+                const { normX, normY, normW, normH } = selPayload;
 
                 if (activeTool === 'highlight') {
                     addDirectAnnotation({ type: 'highlight', page: pageNum, selectedText: text, normX, normY, normW, normH });
@@ -1668,7 +1698,7 @@
                 showToast('Note saved');
             }
 
-            /* --- Rendering Annotations & Scoped Sidebar Scrolling --- */
+            /* --- Rendering Annotations & Navigation --- */
 
             function renderAllAnnotations() {
                 document.querySelectorAll('.annotationLayer').forEach(el => el.innerHTML = '');
@@ -1766,26 +1796,29 @@
             }
 
             function navigateToAnnotation(ann) {
-                scrollToPage(ann.page);
-                setTimeout(() => {
-                    const marker = document.getElementById(`marker_${ann.id}`);
-                    if (marker) {
-                        showAnnotationPopover(ann, marker);
-                        const targetScroll = marker.offsetTop - (pdfViewport.clientHeight / 2);
-                        pdfViewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
-                    }
-                }, 180);
+                const pageContainer = document.getElementById(`pageContainer_${ann.page}`);
+                if (pageContainer) {
+                    const markerY = pageContainer.offsetTop + (ann.normY * pageContainer.offsetHeight);
+                    const targetScroll = Math.max(0, markerY - (pdfViewport.clientHeight / 2));
+                    pdfViewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
+
+                    setTimeout(() => {
+                        const marker = document.getElementById(`marker_${ann.id}`);
+                        if (marker) {
+                            showAnnotationPopover(ann, marker);
+                        }
+                    }, 220);
+                }
                 highlightAnnotationInSidebar(ann.id);
             }
 
-            // Strictly Scoped Sidebar Scrolling (Eliminates Jumps)
             function highlightAnnotationInSidebar(id) {
                 document.querySelectorAll('.comment-card').forEach(c => c.classList.remove('active'));
                 const card = document.getElementById(`sidebar_card_${id}`);
                 if (card) {
                     card.classList.add('active');
                     const topPos = card.offsetTop - commentsContent.offsetTop;
-                    commentsContent.scrollTo({ top: topPos - 10, behavior: 'smooth' });
+                    commentsContent.scrollTo({ top: Math.max(0, topPos - 10), behavior: 'smooth' });
                 }
             }
 
