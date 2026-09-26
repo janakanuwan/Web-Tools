@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Combiner Tool</title>
+    <link rel="icon" href="https://nuwanjanaka.info/wp-content/uploads/2016/10/cropped-SiteIcon1-180x180.png" type="image/png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4a6fa5;
+            --secondary-color: #e9f0f9;
+            --accent-color: #ff6b6b;
+            --text-color: #333;
+            --light-gray: #f5f5f5;
+            --border-color: #ddd;
+            --card-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            color: var(--text-color);
+            line-height: 1.6;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: #f8f9fa;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 5px;
+            text-align: center;
+        }
+
+        .subtitle-header {
+            text-align: center;
+            color: #666;
+            font-size: 0.95rem;
+            margin-bottom: 25px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 900px) {
+            .container {
+                grid-template-columns: minmax(350px, 42%) 1fr;
+            }
+        }
+
+        .home-menu {
+            display: flex;
+            align-items: center;
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background-color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            box-shadow: var(--card-shadow);
+            transition: all 0.3s ease;
+            text-decoration: none;
+            color: var(--primary-color);
+        }
+
+        .home-menu:hover {
+            background-color: var(--primary-color);
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+        }
+
+        .home-menu .icon { margin-right: 8px; display: flex; align-items: center; }
+
+        .controls, .results {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            color: var(--primary-color);
+            border-bottom: 2px solid var(--secondary-color);
+            padding-bottom: 5px;
+        }
+
+        .section { margin-bottom: 25px; }
+        .section label.section-label { font-weight: 600; display: block; margin-bottom: 8px; font-size: 0.9rem;}
+
+        .file-input-container { position: relative; margin-bottom: 10px; }
+
+        .custom-file-upload {
+            display: block; width: 100%; padding: 12px 15px;
+            background-color: var(--primary-color); color: white;
+            text-align: center; cursor: pointer; border-radius: 4px;
+            transition: background-color 0.3s; font-weight: 500;
+        }
+
+        .custom-file-upload:hover { background-color: #3b5a8c; }
+        input[type="file"] { display: none; }
+
+        .status-message { font-size: 0.85rem; color: #666; margin-top: 5px; }
+        .status-message.success { color: #2e7d32; }
+        .status-message.error { color: var(--accent-color); }
+
+        .radio-group, .checkbox-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .radio-item, .checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        .radio-item input, .checkbox-item input[type="checkbox"] {
+            accent-color: var(--primary-color);
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .sub-setting {
+            margin-left: 26px;
+            margin-top: 4px;
+        }
+
+        .text-input {
+            width: 100%;
+            padding: 7px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+
+        .action-button {
+            width: 100%; padding: 12px; background-color: var(--primary-color);
+            color: white; border: none; border-radius: 4px; cursor: pointer;
+            font-size: 1.1rem; font-weight: 600; transition: background-color 0.3s;
+            margin-top: 15px;
+        }
+        .action-button:hover:not(:disabled) { background-color: #3b5a8c; }
+        .action-button:disabled { background-color: var(--border-color); cursor: not-allowed; }
+
+        /* File List Table */
+        .file-table-container {
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            background: #fafafa;
+        }
+
+        .file-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+
+        .file-table th {
+            background: var(--secondary-color);
+            color: var(--primary-color);
+            padding: 8px;
+            text-align: left;
+            position: sticky;
+            top: 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .file-table td {
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .file-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .log-container {
+            background: #1e1e1e; color: #a9b7c6; padding: 15px;
+            border-radius: 4px; font-family: monospace; font-size: 0.85rem;
+            height: 280px; overflow-y: auto; margin-top: 15px;
+        }
+        .log-line { margin-bottom: 4px; }
+        .log-line.warn { color: #ffc66d; }
+        .log-line.error { color: #cc666e; }
+        .log-line.success { color: #629755; }
+
+        .footer-note {
+            margin-top: 30px;
+            text-align: center;
+            font-size: 0.85rem;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <a href="index_main.html" class="home-menu">
+        <span class="icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+        </span>
+        <span>Back to Home</span>
+    </a>
+
+    <h1>CSV Combiner Tool</h1>
+    <p class="subtitle-header">Combine multiple CSV files into a single CSV or multi-sheet Excel workbook locally.</p>
+
+    <div class="container">
+        <!-- Control Panel -->
+        <div class="controls">
+            <div class="section">
+                <h2>1. Upload CSV Files</h2>
+                <div class="file-input-container">
+                    <label for="csvFileInput" class="custom-file-upload">Choose CSV Files</label>
+                    <input type="file" id="csvFileInput" accept=".csv,text/csv" multiple>
+                    <div id="fileStatus" class="status-message">Waiting for CSV files...</div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>2. Output Format</h2>
+                <div class="radio-group">
+                    <label class="radio-item">
+                        <input type="radio" name="outputType" value="csv" checked>
+                        <span><strong>Option 1:</strong> Merge into Single CSV</span>
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="outputType" value="xlsx">
+                        <span><strong>Option 2:</strong> Combine into Single Excel (.xlsx)</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>3. CSV Processing Options</h2>
+                <div class="checkbox-group">
+                    <label class="checkbox-item">
+                        <input type="checkbox" id="optHeaders" checked>
+                        <span>Files include headers</span>
+                    </label>
+
+                    <label class="checkbox-item">
+                        <input type="checkbox" id="optSkipEmpty" checked>
+                        <span>Skip empty rows</span>
+                    </label>
+
+                    <label class="checkbox-item">
+                        <input type="checkbox" id="optAddFilename">
+                        <span>Add filename column</span>
+                    </label>
+                    <div class="sub-setting">
+                        <input type="text" id="optFilenameCol" class="text-input" value="Source File" placeholder="Column Header Name">
+                    </div>
+
+                    <label class="checkbox-item">
+                        <input type="checkbox" id="optDeduplicate">
+                        <span>Remove duplicate rows (exact match)</span>
+                    </label>
+                </div>
+            </div>
+
+            <button id="processBtn" class="action-button" disabled>Combine & Download</button>
+        </div>
+
+        <!-- Output & Results Panel -->
+        <div class="results">
+            <h2>Loaded Files Summary</h2>
+            <div class="file-table-container">
+                <table class="file-table">
+                    <thead>
+                        <tr>
+                            <th>File Name</th>
+                            <th>Size</th>
+                            <th>Total Rows</th>
+                            <th>Columns</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fileTableBody">
+                        <tr>
+                            <td colspan="4" style="text-align: center; color: #888;">No files uploaded yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2>Execution Log</h2>
+            <div id="logConsole" class="log-container">
+                <div class="log-line">Ready. Select CSV files to begin processing.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // State
+            let loadedFilesData = [];
+
+            // DOM Elements
+            const csvFileInput = document.getElementById('csvFileInput');
+            const fileStatus = document.getElementById('fileStatus');
+            const processBtn = document.getElementById('processBtn');
+            const fileTableBody = document.getElementById('fileTableBody');
+            const logConsole = document.getElementById('logConsole');
+
+            const optHeaders = document.getElementById('optHeaders');
+            const optSkipEmpty = document.getElementById('optSkipEmpty');
+            const optAddFilename = document.getElementById('optAddFilename');
+            const optFilenameCol = document.getElementById('optFilenameCol');
+            const optDeduplicate = document.getElementById('optDeduplicate');
+
+            // Logging function
+            function log(msg, type = '') {
+                const el = document.createElement('div');
+                el.className = `log-line ${type}`;
+                el.textContent = `> ${msg}`;
+                logConsole.appendChild(el);
+                logConsole.scrollTop = logConsole.scrollHeight;
+            }
+
+            // Standard RFC 4180 CSV Parser
+            function parseCSV(text) {
+                const rows = [];
+                let currentRow = [];
+                let currentCell = '';
+                let inQuotes = false;
+
+                for (let i = 0; i < text.length; i++) {
+                    const c = text[i];
+                    const next = text[i + 1];
+
+                    if (c === '"') {
+                        if (inQuotes && next === '"') {
+                            currentCell += '"';
+                            i++;
+                        } else {
+                            inQuotes = !inQuotes;
+                        }
+                    } else if (c === ',' && !inQuotes) {
+                        currentRow.push(currentCell);
+                        currentCell = '';
+                    } else if ((c === '\r' || c === '\n') && !inQuotes) {
+                        if (c === '\r' && next === '\n') {
+                            i++;
+                        }
+                        currentRow.push(currentCell);
+                        rows.push(currentRow);
+                        currentRow = [];
+                        currentCell = '';
+                    } else {
+                        currentCell += c;
+                    }
+                }
+                if (currentRow.length > 0 || currentCell !== '') {
+                    currentRow.push(currentCell);
+                    rows.push(currentRow);
+                }
+                return rows;
+            }
+
+            // CSV Field Escaper
+            function escapeCSVCell(val) {
+                if (val === null || val === undefined) return '';
+                const str = String(val);
+                if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
+                    return '"' + str.replace(/"/g, '""') + '"';
+                }
+                return str;
+            }
+
+            function isRowEmpty(row) {
+                if (!row || row.length === 0) return true;
+                return row.every(cell => cell === null || cell === undefined || String(cell).trim() === '');
+            }
+
+            function formatBytes(bytes) {
+                if (bytes === 0) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+            }
+
+            function sanitizeSheetName(name, existingNames) {
+                let base = name.replace(/\.[^/.]+$/, '');
+                base = base.replace(/[\\/?*:[\]]/g, '_');
+                if (base.length > 31) base = base.substring(0, 31);
+                if (!base) base = "Sheet";
+
+                let sheetName = base;
+                let counter = 1;
+                while (existingNames.has(sheetName)) {
+                    const suffix = `_${counter}`;
+                    const maxBaseLen = 31 - suffix.length;
+                    sheetName = base.substring(0, maxBaseLen) + suffix;
+                    counter++;
+                }
+                existingNames.add(sheetName);
+                return sheetName;
+            }
+
+            // Handle Multi-file Upload
+            csvFileInput.addEventListener('change', async (e) => {
+                const files = Array.from(e.target.files);
+                if (!files.length) return;
+
+                loadedFilesData = [];
+                fileTableBody.innerHTML = '';
+                logConsole.innerHTML = '';
+                processBtn.disabled = true;
+
+                fileStatus.textContent = `Reading ${files.length} file(s)...`;
+                fileStatus.className = 'status-message';
+                log(`Selected ${files.length} file(s) for processing.`);
+
+                let successCount = 0;
+
+                for (const file of files) {
+                    try {
+                        const rawText = await readFileAsText(file);
+                        const rows = parseCSV(rawText);
+
+                        const fileInfo = {
+                            name: file.name,
+                            size: file.size,
+                            rows: rows,
+                            rowCount: rows.length,
+                            colCount: rows.length > 0 ? rows[0].length : 0
+                        };
+
+                        loadedFilesData.push(fileInfo);
+                        successCount++;
+                        log(`Parsed '${file.name}': ${fileInfo.rowCount} rows, ${fileInfo.colCount} columns.`, 'success');
+                    } catch (err) {
+                        log(`Failed to parse '${file.name}': ${err.message}`, 'error');
+                    }
+                }
+
+                if (loadedFilesData.length > 0) {
+                    fileStatus.textContent = `Successfully loaded ${successCount} of ${files.length} file(s).`;
+                    fileStatus.className = 'status-message success';
+                    renderFileTable();
+                    processBtn.disabled = false;
+                } else {
+                    fileStatus.textContent = `Failed to process selected file(s).`;
+                    fileStatus.className = 'status-message error';
+                }
+            });
+
+            function readFileAsText(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = () => reject(new Error("File read error"));
+                    reader.readAsText(file);
+                });
+            }
+
+            function renderFileTable() {
+                fileTableBody.innerHTML = '';
+                loadedFilesData.forEach(file => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td><strong>${escapeHTML(file.name)}</strong></td>
+                        <td>${formatBytes(file.size)}</td>
+                        <td>${file.rowCount.toLocaleString()}</td>
+                        <td>${file.colCount.toLocaleString()}</td>
+                    `;
+                    fileTableBody.appendChild(tr);
+                });
+            }
+
+            function escapeHTML(str) {
+                return str.replace(/[&<>'"]/g,
+                    tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+            }
+
+            // Deduplication helper
+            function removeDuplicates(rows) {
+                const seen = new Set();
+                const result = [];
+                let dupsCount = 0;
+
+                for (const row of rows) {
+                    const key = JSON.stringify(row);
+                    if (seen.has(key)) {
+                        dupsCount++;
+                    } else {
+                        seen.add(key);
+                        result.push(row);
+                    }
+                }
+                return { uniqueRows: result, dupsCount };
+            }
+
+            // Combine Action
+            processBtn.addEventListener('click', () => {
+                if (!loadedFilesData.length) return;
+
+                const outputType = document.querySelector('input[name="outputType"]:checked').value;
+                const hasHeaders = optHeaders.checked;
+                const skipEmpty = optSkipEmpty.checked;
+                const addFilename = optAddFilename.checked;
+                const filenameColName = optFilenameCol.value.trim() || 'Source File';
+                const deduplicate = optDeduplicate.checked;
+
+                log(`--- Starting Combination Process ---`);
+                log(`Output Mode: ${outputType.toUpperCase()}`);
+                log(`Options -> Headers: ${hasHeaders}, Skip Empty: ${skipEmpty}, Add Filename Column: ${addFilename}, Deduplicate: ${deduplicate}`);
+
+                if (outputType === 'csv') {
+                    combineAndDownloadCSV({ hasHeaders, skipEmpty, addFilename, filenameColName, deduplicate });
+                } else {
+                    combineAndDownloadExcel({ hasHeaders, skipEmpty, addFilename, filenameColName, deduplicate });
+                }
+            });
+
+            // Option 1: Merge into Single CSV
+            function combineAndDownloadCSV(opts) {
+                let masterHeaders = [];
+                let allDataRows = [];
+
+                if (opts.hasHeaders) {
+                    const headerSet = new Set();
+                    if (opts.addFilename) {
+                        headerSet.add(opts.filenameColName);
+                        masterHeaders.push(opts.filenameColName);
+                    }
+
+                    // Collect master header list preserving appearance order
+                    loadedFilesData.forEach(file => {
+                        if (file.rows.length > 0) {
+                            const fileHeader = file.rows[0];
+                            fileHeader.forEach(h => {
+                                const cleanH = String(h).trim();
+                                if (!headerSet.has(cleanH)) {
+                                    headerSet.add(cleanH);
+                                    masterHeaders.push(cleanH);
+                                }
+                            });
+                        }
+                    });
+
+                    // Map file rows to master header structure
+                    loadedFilesData.forEach(file => {
+                        if (file.rows.length <= 1) return;
+                        const fileHeader = file.rows[0].map(h => String(h).trim());
+                        const dataRows = file.rows.slice(1);
+
+                        dataRows.forEach(row => {
+                            if (opts.skipEmpty && isRowEmpty(row)) return;
+
+                            const rowMap = {};
+                            fileHeader.forEach((h, idx) => {
+                                rowMap[h] = row[idx] !== undefined ? row[idx] : '';
+                            });
+
+                            const mappedRow = masterHeaders.map(col => {
+                                if (opts.addFilename && col === opts.filenameColName) {
+                                    return file.name;
+                                }
+                                return rowMap[col] !== undefined ? rowMap[col] : '';
+                            });
+
+                            allDataRows.push(mappedRow);
+                        });
+                    });
+                } else {
+                    // Headerless CSV merge
+                    let maxCols = 0;
+                    loadedFilesData.forEach(file => {
+                        file.rows.forEach(row => {
+                            if (!opts.skipEmpty || !isRowEmpty(row)) {
+                                maxCols = Math.max(maxCols, row.length);
+                            }
+                        });
+                    });
+
+                    if (opts.addFilename) {
+                        masterHeaders.push(opts.filenameColName);
+                    }
+                    for (let i = 1; i <= maxCols; i++) {
+                        masterHeaders.push(`Column ${i}`);
+                    }
+
+                    loadedFilesData.forEach(file => {
+                        file.rows.forEach(row => {
+                            if (opts.skipEmpty && isRowEmpty(row)) return;
+
+                            const mappedRow = [];
+                            if (opts.addFilename) {
+                                mappedRow.push(file.name);
+                            }
+                            for (let i = 0; i < maxCols; i++) {
+                                mappedRow.push(row[i] !== undefined ? row[i] : '');
+                            }
+                            allDataRows.push(mappedRow);
+                        });
+                    });
+                }
+
+                let dupsRemoved = 0;
+                if (opts.deduplicate) {
+                    const dedupResult = removeDuplicates(allDataRows);
+                    allDataRows = dedupResult.uniqueRows;
+                    dupsRemoved = dedupResult.dupsCount;
+                    log(`Removed ${dupsRemoved} duplicate row(s).`, 'warn');
+                }
+
+                // Construct CSV content
+                const outputRows = [masterHeaders, ...allDataRows];
+                const csvString = outputRows.map(row => row.map(escapeCSVCell).join(',')).join('\r\n');
+
+                // Trigger Download
+                const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'combined_output.csv';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                log(`Successfully merged ${loadedFilesData.length} file(s) into single CSV.`, 'success');
+                log(`Total output rows: ${allDataRows.length} data rows + 1 header row.`, 'success');
+            }
+
+            // Option 2: Combine into Single Excel File
+            function combineAndDownloadExcel(opts) {
+                if (typeof XLSX === 'undefined') {
+                    log("SheetJS library not loaded. Unable to generate Excel file.", "error");
+                    return;
+                }
+
+                const wb = XLSX.utils.book_new();
+                const usedSheetNames = new Set();
+                let totalDataRowsCombined = 0;
+                let totalDupsRemoved = 0;
+
+                loadedFilesData.forEach(file => {
+                    let fileRows = file.rows.map(r => [...r]);
+
+                    if (opts.skipEmpty) {
+                        fileRows = fileRows.filter(r => !isRowEmpty(r));
+                    }
+
+                    if (fileRows.length === 0) return;
+
+                    if (opts.addFilename) {
+                        if (opts.hasHeaders) {
+                            fileRows[0].unshift(opts.filenameColName);
+                            for (let i = 1; i < fileRows.length; i++) {
+                                fileRows[i].unshift(file.name);
+                            }
+                        } else {
+                            for (let i = 0; i < fileRows.length; i++) {
+                                fileRows[i].unshift(file.name);
+                            }
+                        }
+                    }
+
+                    if (opts.deduplicate) {
+                        if (opts.hasHeaders && fileRows.length > 1) {
+                            const header = fileRows[0];
+                            const data = fileRows.slice(1);
+                            const dedup = removeDuplicates(data);
+                            fileRows = [header, ...dedup.uniqueRows];
+                            totalDupsRemoved += dedup.dupsCount;
+                        } else if (!opts.hasHeaders) {
+                            const dedup = removeDuplicates(fileRows);
+                            fileRows = dedup.uniqueRows;
+                            totalDupsRemoved += dedup.dupsCount;
+                        }
+                    }
+
+                    const dataRowCount = opts.hasHeaders ? Math.max(0, fileRows.length - 1) : fileRows.length;
+                    totalDataRowsCombined += dataRowCount;
+
+                    const ws = XLSX.utils.aoa_to_sheet(fileRows);
+                    const sheetName = sanitizeSheetName(file.name, usedSheetNames);
+                    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                });
+
+                if (opts.deduplicate && totalDupsRemoved > 0) {
+                    log(`Removed ${totalDupsRemoved} duplicate row(s) across sheets.`, 'warn');
+                }
+
+                XLSX.writeFile(wb, 'combined_output.xlsx');
+                log(`Successfully exported ${wb.SheetNames.length} worksheet(s) to 'combined_output.xlsx'.`, 'success');
+                log(`Total data rows across all sheets: ${totalDataRowsCombined}.`, 'success');
+            }
+        });
+    </script>
+
+    <p class="subtitle">
+        <strong>Note:</strong> This is a static web page that <strong>runs locally</strong> in your browser — <em>no data is
+        sent to any server</em>. If preferred, you can also download it as an HTML file and run it offline or clone from <a
+            href="https://github.com/janakanuwan/Web-Tools" target="_blank" rel="noopener noreferrer">Web-Tools</a> (MIT
+        License).
+    </p>
+</body>
+</html>
