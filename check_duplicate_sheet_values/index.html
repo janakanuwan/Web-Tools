@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Excel/CSV Sheet Duplicate Value Finder</title>
+    <link rel="icon" href="https://nuwanjanaka.info/wp-content/uploads/2016/10/cropped-SiteIcon1-180x180.png" type="image/png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4a6fa5;
+            --secondary-color: #e9f0f9;
+            --accent-color: #ff6b6b;
+            --text-color: #333;
+            --light-gray: #f5f5f5;
+            --border-color: #ddd;
+            --card-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            --highlight-bg: #ffebe9;
+            --highlight-border: #ffc2c2;
+            --highlight-text: #a80000;
+            --skipped-bg: #f2f2f2;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            color: var(--text-color);
+            line-height: 1.6;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: #f8f9fa;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 5px;
+            text-align: center;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 25px;
+            font-size: 0.95rem;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 900px) {
+            .container {
+                grid-template-columns: minmax(360px, 38%) 1fr;
+            }
+        }
+
+        .home-menu {
+            display: flex;
+            align-items: center;
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background-color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            box-shadow: var(--card-shadow);
+            transition: all 0.3s ease;
+            text-decoration: none;
+            color: var(--primary-color);
+            font-size: 0.9rem;
+        }
+
+        .home-menu:hover {
+            background-color: var(--primary-color);
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+        }
+
+        .home-menu .icon { margin-right: 8px; display: flex; align-items: center; }
+
+        .controls, .results {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            font-size: 1.15rem;
+            margin-bottom: 12px;
+            color: var(--primary-color);
+            border-bottom: 2px solid var(--secondary-color);
+            padding-bottom: 5px;
+        }
+
+        .section { margin-bottom: 22px; }
+        .section label { font-weight: 600; display: block; margin-bottom: 5px; font-size: 0.88rem; }
+
+        .file-input-container { position: relative; margin-bottom: 12px; }
+
+        .custom-file-upload {
+            display: block; width: 100%; padding: 10px 15px;
+            background-color: var(--primary-color); color: white;
+            text-align: center; cursor: pointer; border-radius: 4px;
+            transition: background-color 0.3s; font-weight: 500;
+            font-size: 0.92rem;
+        }
+
+        .custom-file-upload:hover { opacity: 0.9; }
+        input[type="file"] { display: none; }
+
+        .status-message { font-size: 0.85rem; color: #666; margin-top: 5px; }
+        .status-message.success { color: #2e7d32; }
+        .status-message.error { color: var(--accent-color); }
+
+        select, input[type="text"], input[type="number"] {
+            width: 100%; padding: 8px 10px; border: 1px solid var(--border-color);
+            border-radius: 4px; font-size: 0.9rem; margin-bottom: 10px;
+        }
+
+        select:focus, input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+        }
+
+        .options-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--light-gray);
+            padding: 12px 15px;
+            border-radius: 6px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            font-weight: 400 !important;
+            cursor: pointer;
+            font-size: 0.88rem;
+            user-select: none;
+        }
+
+        .checkbox-label input[type="checkbox"] {
+            margin-right: 10px;
+            cursor: pointer;
+            width: 16px;
+            height: 16px;
+            accent-color: var(--primary-color);
+        }
+
+        .inline-input-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 4px;
+        }
+
+        .inline-input-group label {
+            margin-bottom: 0;
+            font-weight: 500;
+        }
+
+        .inline-input-group input[type="number"] {
+            width: 80px;
+            margin-bottom: 0;
+            text-align: center;
+        }
+
+        /* Stats bar */
+        .stats-bar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+
+        .stat-badge {
+            background: var(--secondary-color);
+            color: var(--primary-color);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .stat-badge.alert {
+            background: #fde8e8;
+            color: #c0392b;
+        }
+
+        /* Results List */
+        .results-container {
+            margin-bottom: 25px;
+        }
+
+        .result-list {
+            list-style: none;
+            padding: 0;
+            max-height: 280px;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: #fafafa;
+        }
+
+        .result-card {
+            background: white;
+            border-bottom: 1px solid #eee;
+            padding: 10px 14px;
+            transition: background-color 0.15s ease;
+            cursor: pointer;
+        }
+
+        .result-card:last-child {
+            border-bottom: none;
+        }
+
+        .result-card:hover {
+            background-color: #f0f4f9;
+        }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 5px;
+        }
+
+        .duplicate-val-tag {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: #2c3e50;
+            background: #fff3cd;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid #ffeeba;
+            word-break: break-all;
+        }
+
+        .count-badge {
+            font-size: 0.75rem;
+            background: var(--primary-color);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            white-space: nowrap;
+            font-weight: 600;
+        }
+
+        .locations-summary {
+            font-size: 0.82rem;
+            color: #555;
+            padding-left: 18px;
+            margin-top: 4px;
+        }
+
+        .locations-summary li {
+            margin-bottom: 2px;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #888;
+            padding: 25px 15px;
+            font-style: italic;
+            font-size: 0.9rem;
+        }
+
+        /* Table Preview */
+        .table-wrapper {
+            max-height: 420px;
+            overflow: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: white;
+        }
+
+        .sheet-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+            text-align: left;
+        }
+
+        .sheet-table th, .sheet-table td {
+            border: 1px solid #e2e8f0;
+            padding: 6px 10px;
+            white-space: nowrap;
+            max-width: 220px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sheet-table th {
+            background-color: #f1f5f9;
+            color: var(--primary-color);
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        .sheet-table th.corner-header {
+            left: 0;
+            z-index: 3;
+            background-color: #e2e8f0;
+            text-align: center;
+        }
+
+        .sheet-table td.row-index {
+            position: sticky;
+            left: 0;
+            background-color: #f8fafc;
+            font-weight: 600;
+            color: #64748b;
+            text-align: center;
+            z-index: 1;
+        }
+
+        .sheet-table td.skipped-cell {
+            background-color: var(--skipped-bg);
+            color: #94a3b8;
+            text-decoration: line-through;
+        }
+
+        .sheet-table td.duplicate-highlight {
+            background-color: var(--highlight-bg) !important;
+            color: var(--highlight-text);
+            font-weight: 600;
+            border: 1px solid var(--highlight-border);
+        }
+
+        .sheet-table td.active-focus {
+            outline: 2px solid #e74c3c;
+            background-color: #fcdad7 !important;
+        }
+
+        .footer-note {
+            text-align: center;
+            margin-top: 30px;
+            font-size: 0.85rem;
+            color: #666;
+        }
+
+        @media (max-width: 767px) {
+            .home-menu {
+                position: relative;
+                top: 0;
+                left: 0;
+                margin-bottom: 20px;
+                width: fit-content;
+            }
+        }
+    </style>
+</head>
+<body>
+    <a href="../" class="home-menu">
+        <span class="icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+        </span>
+        <span>Back to Home</span>
+    </a>
+
+    <h1>Excel/CSV Sheet Duplicate Value Finder</h1>
+    <p class="subtitle">Identify and highlight duplicate cell values across rows, columns, or sheets in Excel and CSV files.</p>
+
+    <div class="container">
+        <!-- Controls Sidebar -->
+        <div class="controls">
+            <!-- 1. File Selection -->
+            <div class="section">
+                <h2>1. File Selection</h2>
+                <div class="file-input-container">
+                    <label for="fileInput" class="custom-file-upload">Upload Excel or CSV File (.xlsx, .xls, .csv)</label>
+                    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+                    <div id="fileStatus" class="status-message">Waiting for file upload...</div>
+                </div>
+            </div>
+
+            <!-- 2. Sheet Selection -->
+            <div class="section">
+                <h2>2. Sheet Selection</h2>
+                <label for="sheetSelect">Select Active Sheet:</label>
+                <select id="sheetSelect" disabled>
+                    <option value="">Upload a file first...</option>
+                </select>
+            </div>
+
+            <!-- 3. Duplicate Detection Criteria -->
+            <div class="section">
+                <h2>3. Duplicate Criteria</h2>
+                <div class="options-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="detectCol" checked> Column-wise Detection
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="detectRow" checked> Row-wise Detection
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="detectAny" checked> Any Cell Detection
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="caseSensitive"> Case Sensitive Matching
+                    </label>
+                    <div class="inline-input-group">
+                        <label for="minLength">Min Content Length:</label>
+                        <input type="number" id="minLength" value="1" min="1" step="1">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Row / Column Headings -->
+            <div class="section">
+                <h2>4. Row & Column Headings</h2>
+                <div class="options-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="hasColHeadings" checked> First Row Contains Column Headings
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="hasRowHeadings"> First Column Contains Row Headings
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="excludeHeaders" checked> Exclude Header Cells from Analysis
+                    </label>
+                </div>
+            </div>
+
+            <!-- 5. Skip Rows / Columns -->
+            <div class="section">
+                <h2>5. Skip Rows & Columns</h2>
+                <label for="skipRows">Skip Rows (e.g. 1, 2 or 1-3):</label>
+                <input type="text" id="skipRows" placeholder="e.g. 1, 2">
+
+                <label for="skipCols">Skip Columns (e.g. A, B or 1, 2):</label>
+                <input type="text" id="skipCols" placeholder="e.g. A, B or 1, 2">
+            </div>
+        </div>
+
+        <!-- Results & Preview Area -->
+        <div class="results">
+            <h2>Duplicate Detection Results</h2>
+
+            <!-- Stats Bar -->
+            <div class="stats-bar" id="statsBar">
+                <span class="stat-badge">Total Cells: <strong id="statTotal">0</strong></span>
+                <span class="stat-badge alert">Unique Duplicates: <strong id="statUnique">0</strong></span>
+                <span class="stat-badge alert">Duplicate Cells: <strong id="statDupCells">0</strong></span>
+            </div>
+
+            <!-- Duplicate Results List -->
+            <div class="results-container">
+                <ul id="resultList" class="result-list">
+                    <div class="empty-state">Upload a file to detect duplicates</div>
+                </ul>
+            </div>
+
+            <h2>Spreadsheet Preview</h2>
+            <p style="font-size: 0.8rem; color: #666; margin-bottom: 10px;">Duplicate cells are highlighted below. Click any result entry above to jump to its locations.</p>
+
+            <div class="table-wrapper" id="tableWrapper">
+                <div class="empty-state">No spreadsheet loaded</div>
+            </div>
+        </div>
+    </div>
+
+    <p class="footer-note">
+        <strong>Note:</strong> This is a static web page that <strong>runs locally</strong> in your browser — <em>no data is sent to any server</em>. If preferred, you can download it as an HTML file and run it offline or clone from <a href="https://github.com/janakanuwan/Web-Tools" target="_blank" rel="noopener noreferrer">Web-Tools</a> (MIT License).
+    </p>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Global Application State
+            let currentWorkbook = null;
+            let currentSheetName = '';
+            let rawMatrix = []; // 2D array [row][col]
+
+            // DOM Elements
+            const fileInput = document.getElementById('fileInput');
+            const fileStatus = document.getElementById('fileStatus');
+            const sheetSelect = document.getElementById('sheetSelect');
+
+            const detectCol = document.getElementById('detectCol');
+            const detectRow = document.getElementById('detectRow');
+            const detectAny = document.getElementById('detectAny');
+            const caseSensitive = document.getElementById('caseSensitive');
+            const minLengthInput = document.getElementById('minLength');
+
+            const hasColHeadings = document.getElementById('hasColHeadings');
+            const hasRowHeadings = document.getElementById('hasRowHeadings');
+            const excludeHeaders = document.getElementById('excludeHeaders');
+
+            const skipRowsInput = document.getElementById('skipRows');
+            const skipColsInput = document.getElementById('skipCols');
+
+            const resultList = document.getElementById('resultList');
+            const tableWrapper = document.getElementById('tableWrapper');
+
+            const statTotal = document.getElementById('statTotal');
+            const statUnique = document.getElementById('statUnique');
+            const statDupCells = document.getElementById('statDupCells');
+
+            // Event Listeners
+            fileInput.addEventListener('change', handleFileUpload);
+            sheetSelect.addEventListener('change', handleSheetChange);
+
+            [detectCol, detectRow, detectAny, caseSensitive, minLengthInput,
+             hasColHeadings, hasRowHeadings, excludeHeaders,
+             skipRowsInput, skipColsInput].forEach(el => {
+                el.addEventListener('input', runDuplicateDetection);
+                el.addEventListener('change', runDuplicateDetection);
+            });
+
+            // 1. Handle File Upload
+            function handleFileUpload(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                fileStatus.textContent = `Processing ${file.name}...`;
+                fileStatus.className = 'status-message';
+
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    try {
+                        const data = new Uint8Array(evt.target.result);
+                        currentWorkbook = XLSX.read(data, { type: 'array' });
+
+                        sheetSelect.innerHTML = '';
+                        currentWorkbook.SheetNames.forEach(name => {
+                            const opt = document.createElement('option');
+                            opt.value = name;
+                            opt.textContent = name;
+                            sheetSelect.appendChild(opt);
+                        });
+
+                        sheetSelect.disabled = false;
+                        fileStatus.textContent = `Loaded ${file.name} successfully.`;
+                        fileStatus.className = 'status-message success';
+
+                        handleSheetChange();
+                    } catch (err) {
+                        fileStatus.textContent = `Error loading file: ${err.message}`;
+                        fileStatus.className = 'status-message error';
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            }
+
+            // 2. Handle Sheet Selection
+            function handleSheetChange() {
+                if (!currentWorkbook || !sheetSelect.value) return;
+
+                currentSheetName = sheetSelect.value;
+                const sheet = currentWorkbook.Sheets[currentSheetName];
+
+                // Parse matrix with header: 1
+                rawMatrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+                // Ensure equal column length across matrix rows
+                let maxCols = 0;
+                rawMatrix.forEach(row => { if (row.length > maxCols) maxCols = row.length; });
+                rawMatrix.forEach(row => {
+                    while (row.length < maxCols) row.push('');
+                });
+
+                runDuplicateDetection();
+            }
+
+            // 3. Main Duplicate Detection Algorithm
+            function runDuplicateDetection() {
+                if (!rawMatrix || rawMatrix.length === 0) {
+                    renderEmptyState("Upload a spreadsheet to view duplicates");
+                    return;
+                }
+
+                const settings = {
+                    detectCol: detectCol.checked,
+                    detectRow: detectRow.checked,
+                    detectAny: detectAny.checked,
+                    minLength: parseInt(minLengthInput.value, 10) || 1,
+                    caseSensitive: caseSensitive.checked,
+                    hasColHeadings: hasColHeadings.checked,
+                    hasRowHeadings: hasRowHeadings.checked,
+                    excludeHeaders: excludeHeaders.checked,
+                    skipRows: parseRangeSet(skipRowsInput.value, false),
+                    skipCols: parseRangeSet(skipColsInput.value, true)
+                };
+
+                const totalRows = rawMatrix.length;
+                const totalCols = rawMatrix[0] ? rawMatrix[0].length : 0;
+
+                // Build Column Headings Lookup
+                const colHeadingsMap = {};
+                for (let c = 1; c <= totalCols; c++) {
+                    let text = settings.hasColHeadings && rawMatrix[0] && rawMatrix[0][c - 1] !== undefined
+                        ? String(rawMatrix[0][c - 1]).trim() : '';
+                    colHeadingsMap[c] = text || `Col ${colToLetter(c)}`;
+                }
+
+                // Build Row Headings Lookup
+                const rowHeadingsMap = {};
+                for (let r = 1; r <= totalRows; r++) {
+                    let text = settings.hasRowHeadings && rawMatrix[r - 1] && rawMatrix[r - 1][0] !== undefined
+                        ? String(rawMatrix[r - 1][0]).trim() : '';
+                    rowHeadingsMap[r] = text || `Row ${r}`;
+                }
+
+                // Filter valid candidate cells
+                const validCells = [];
+                let totalAnalyzed = 0;
+
+                for (let r = 1; r <= totalRows; r++) {
+                    const isRowSkipped = settings.skipRows.has(r);
+
+                    for (let c = 1; c <= totalCols; c++) {
+                        const isColSkipped = settings.skipCols.has(c);
+
+                        // Header cell exclusion
+                        const isHeaderCell = settings.excludeHeaders && (
+                            (settings.hasColHeadings && r === 1) ||
+                            (settings.hasRowHeadings && c === 1)
+                        );
+
+                        if (isRowSkipped || isColSkipped || isHeaderCell) {
+                            continue;
+                        }
+
+                        totalAnalyzed++;
+
+                        const rawVal = rawMatrix[r - 1][c - 1];
+                        const strVal = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : '';
+
+                        if (strVal.length >= settings.minLength) {
+                            const normKey = settings.caseSensitive ? strVal : strVal.toLowerCase();
+                            validCells.push({
+                                r, c, displayVal: strVal, normKey
+                            });
+                        }
+                    }
+                }
+
+                // Build occurrence counts
+                const colCounts = {};
+                const rowCounts = {};
+                const totalCounts = {};
+
+                validCells.forEach(cell => {
+                    const { r, c, normKey } = cell;
+
+                    totalCounts[normKey] = (totalCounts[normKey] || 0) + 1;
+
+                    if (!colCounts[c]) colCounts[c] = {};
+                    colCounts[c][normKey] = (colCounts[c][normKey] || 0) + 1;
+
+                    if (!rowCounts[r]) rowCounts[r] = {};
+                    rowCounts[r][normKey] = (rowCounts[r][normKey] || 0) + 1;
+                });
+
+                // Evaluate duplicate conditions
+                const duplicateGroups = {};
+                const duplicateCellSet = new Set();
+
+                validCells.forEach(cell => {
+                    const { r, c, displayVal, normKey } = cell;
+
+                    let isDup = false;
+                    if (settings.detectAny && totalCounts[normKey] >= 2) isDup = true;
+                    if (settings.detectCol && colCounts[c] && colCounts[c][normKey] >= 2) isDup = true;
+                    if (settings.detectRow && rowCounts[r] && rowCounts[r][normKey] >= 2) isDup = true;
+
+                    if (isDup) {
+                        duplicateCellSet.add(`${r},${c}`);
+
+                        if (!duplicateGroups[normKey]) {
+                            duplicateGroups[normKey] = {
+                                normKey,
+                                displayVal,
+                                locations: []
+                            };
+                        }
+
+                        duplicateGroups[normKey].locations.push({
+                            r, c,
+                            colLetter: colToLetter(c),
+                            colHeading: colHeadingsMap[c],
+                            rowHeading: rowHeadingsMap[r]
+                        });
+                    }
+                });
+
+                const groupsArray = Object.values(duplicateGroups).filter(g => g.locations.length >= 2);
+
+                // Sort locations by row then column
+                groupsArray.forEach(g => {
+                    g.locations.sort((a, b) => (a.r - b.r) || (a.c - b.c));
+                });
+
+                // Sort groups by occurrence count descending
+                groupsArray.sort((a, b) => (b.locations.length - a.locations.length) || a.displayVal.localeCompare(b.displayVal));
+
+                // Update Stats
+                statTotal.textContent = totalAnalyzed;
+                statUnique.textContent = groupsArray.length;
+                statDupCells.textContent = duplicateCellSet.size;
+
+                // Render Outputs
+                renderResultsList(groupsArray, settings);
+                renderTablePreview(rawMatrix, duplicateCellSet, settings);
+            }
+
+            // 4. Render Results List
+            function renderResultsList(groups, settings) {
+                resultList.innerHTML = '';
+
+                if (groups.length === 0) {
+                    resultList.innerHTML = '<div class="empty-state">No duplicate values detected with current criteria</div>';
+                    return;
+                }
+
+                const fragment = document.createDocumentFragment();
+
+                groups.forEach(group => {
+                    const li = document.createElement('li');
+                    li.className = 'result-card';
+
+                    const headerDiv = document.createElement('div');
+                    headerDiv.className = 'result-header';
+
+                    const valSpan = document.createElement('span');
+                    valSpan.className = 'duplicate-val-tag';
+                    valSpan.textContent = `"${group.displayVal}"`;
+
+                    const badge = document.createElement('span');
+                    badge.className = 'count-badge';
+                    badge.textContent = `${group.locations.length} occurrences`;
+
+                    headerDiv.appendChild(valSpan);
+                    headerDiv.appendChild(badge);
+                    li.appendChild(headerDiv);
+
+                    const ulLoc = document.createElement('ul');
+                    ulLoc.className = 'locations-summary';
+
+                    group.locations.forEach(loc => {
+                        const locLi = document.createElement('li');
+                        let text = `Row ${loc.r}, Column ${loc.c} (${loc.colLetter})`;
+
+                        const details = [];
+                        if (settings.hasColHeadings && loc.colHeading) details.push(`Column: ${loc.colHeading}`);
+                        if (settings.hasRowHeadings && loc.rowHeading) details.push(`Row Heading: ${loc.rowHeading}`);
+
+                        if (details.length > 0) {
+                            text += ` — ${details.join(' | ')}`;
+                        }
+
+                        locLi.textContent = text;
+                        ulLoc.appendChild(locLi);
+                    });
+
+                    li.appendChild(ulLoc);
+
+                    // Click to highlight cell in preview table
+                    li.addEventListener('click', () => {
+                        document.querySelectorAll('.sheet-table td.active-focus').forEach(td => td.classList.remove('active-focus'));
+                        const normKeyEsc = group.normKey.replace(/"/g, '\\"');
+                        const matchingTds = document.querySelectorAll(`.sheet-table td[data-norm-key="${normKeyEsc}"]`);
+
+                        matchingTds.forEach(td => td.classList.add('active-focus'));
+                        if (matchingTds.length > 0) {
+                            matchingTds[0].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                        }
+                    });
+
+                    fragment.appendChild(li);
+                });
+
+                resultList.appendChild(fragment);
+            }
+
+            // 5. Render Table Preview
+            function renderTablePreview(matrix, duplicateCellSet, settings) {
+                tableWrapper.innerHTML = '';
+
+                if (!matrix || matrix.length === 0) {
+                    tableWrapper.innerHTML = '<div class="empty-state">No spreadsheet loaded</div>';
+                    return;
+                }
+
+                const table = document.createElement('table');
+                table.className = 'sheet-table';
+
+                const totalCols = matrix[0].length;
+                const totalRows = Math.min(matrix.length, 300); // Preview limit to ensure snappy performance
+
+                // Table Header
+                const thead = document.createElement('thead');
+                const headerRow = document.createElement('tr');
+
+                const cornerTh = document.createElement('th');
+                cornerTh.className = 'corner-header';
+                cornerTh.textContent = '#';
+                headerRow.appendChild(cornerTh);
+
+                for (let c = 1; c <= totalCols; c++) {
+                    const th = document.createElement('th');
+                    let label = colToLetter(c);
+                    if (settings.hasColHeadings && matrix[0] && matrix[0][c - 1]) {
+                        label += ` (${String(matrix[0][c - 1]).trim()})`;
+                    }
+                    th.textContent = label;
+                    headerRow.appendChild(th);
+                }
+                thead.appendChild(headerRow);
+                table.appendChild(thead);
+
+                // Table Body
+                const tbody = document.createElement('tbody');
+
+                for (let r = 1; r <= totalRows; r++) {
+                    const tr = document.createElement('tr');
+
+                    // Row number cell
+                    const rowTd = document.createElement('td');
+                    rowTd.className = 'row-index';
+                    let rowLabel = `${r}`;
+                    if (settings.hasRowHeadings && matrix[r - 1] && matrix[r - 1][0]) {
+                        rowLabel += ` (${String(matrix[r - 1][0]).trim()})`;
+                    }
+                    rowTd.textContent = rowLabel;
+                    tr.appendChild(rowTd);
+
+                    const isRowSkipped = settings.skipRows.has(r);
+
+                    for (let c = 1; c <= totalCols; c++) {
+                        const td = document.createElement('td');
+                        const isColSkipped = settings.skipCols.has(c);
+                        const isDup = duplicateCellSet.has(`${r},${c}`);
+
+                        const rawVal = matrix[r - 1][c - 1];
+                        const strVal = rawVal !== null && rawVal !== undefined ? String(rawVal) : '';
+                        td.textContent = strVal;
+
+                        if (isRowSkipped || isColSkipped) {
+                            td.className = 'skipped-cell';
+                            td.title = 'Skipped from duplicate checking';
+                        } else if (isDup) {
+                            td.className = 'duplicate-highlight';
+                            const normKey = settings.caseSensitive ? strVal.trim() : strVal.trim().toLowerCase();
+                            td.setAttribute('data-norm-key', normKey);
+                            td.title = `Duplicate value: "${strVal.trim()}"`;
+                        }
+
+                        tr.appendChild(td);
+                    }
+                    tbody.appendChild(tr);
+                }
+
+                table.appendChild(tbody);
+                tableWrapper.appendChild(table);
+
+                if (matrix.length > 300) {
+                    const note = document.createElement('div');
+                    note.style.cssText = 'padding: 8px; font-size: 0.8rem; color: #666; text-align: center; background: #f8f9fa;';
+                    note.textContent = `Showing preview for first 300 rows (out of ${matrix.length}). All rows were processed in the detection results above.`;
+                    tableWrapper.appendChild(note);
+                }
+            }
+
+            // Helper: Parse range string (e.g., "1, 2, 5-8" or "A, B, D-F") into a Set of numbers
+            function parseRangeSet(inputStr, isColumn) {
+                const set = new Set();
+                if (!inputStr || !inputStr.trim()) return set;
+
+                const parts = inputStr.split(',');
+                parts.forEach(part => {
+                    const trimmed = part.trim();
+                    if (!trimmed) return;
+
+                    if (trimmed.includes('-')) {
+                        const range = trimmed.split('-');
+                        if (range.length === 2) {
+                            let start = parseSingleIndex(range[0].trim(), isColumn);
+                            let end = parseSingleIndex(range[1].trim(), isColumn);
+                            if (start > 0 && end > 0) {
+                                if (start > end) [start, end] = [end, start];
+                                for (let i = start; i <= end; i++) set.add(i);
+                            }
+                        }
+                    } else {
+                        const val = parseSingleIndex(trimmed, isColumn);
+                        if (val > 0) set.add(val);
+                    }
+                });
+                return set;
+            }
+
+            function parseSingleIndex(str, isColumn) {
+                if (!str) return 0;
+                if (isColumn && /^[a-zA-Z]+$/.test(str)) {
+                    return letterToCol(str);
+                }
+                const num = parseInt(str, 10);
+                return isNaN(num) || num <= 0 ? 0 : num;
+            }
+
+            // Helper: 1-based index to Excel column letter (1 -> A, 27 -> AA)
+            function colToLetter(colIndex) {
+                let temp, letter = '';
+                while (colIndex > 0) {
+                    temp = (colIndex - 1) % 26;
+                    letter = String.fromCharCode(65 + temp) + letter;
+                    colIndex = Math.floor((colIndex - temp - 1) / 26);
+                }
+                return letter;
+            }
+
+            // Helper: Excel column letter to 1-based index ('A' -> 1, 'AA' -> 27)
+            function letterToCol(letter) {
+                let str = letter.toUpperCase().trim();
+                let col = 0;
+                for (let i = 0; i < str.length; i++) {
+                    col = col * 26 + (str.charCodeAt(i) - 65 + 1);
+                }
+                return col;
+            }
+
+            function renderEmptyState(msg) {
+                resultList.innerHTML = `<div class="empty-state">${msg}</div>`;
+                tableWrapper.innerHTML = `<div class="empty-state">${msg}</div>`;
+                statTotal.textContent = '0';
+                statUnique.textContent = '0';
+                statDupCells.textContent = '0';
+            }
+        });
+    </script>
+    <p class="subtitle">
+        <strong>Note:</strong> This is a static web page that <strong>runs locally</strong> in your browser — <em>no data is
+        sent to any server</em>. If preferred, you can also download it as an HTML file and run it offline or clone from <a
+            href="https://github.com/janakanuwan/Web-Tools" target="_blank" rel="noopener noreferrer">Web-Tools</a> (MIT
+        License).
+    </p>
+</body>
+</html>
