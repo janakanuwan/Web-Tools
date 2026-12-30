@@ -1,0 +1,26 @@
+.home-menu {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    margin: 0 0 16px 0;
+    background-color: white;
+    padding: 8px 12px;
+    border-radius: 6px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    transition: all 0.3s ease;
+    text-decoration: none;
+    color: var(--primary-color, #4a6fa5);
+    font-weight: bold;
+}
+
+.home-menu:hover {
+    background-color: var(--primary-color, #4a6fa5);
+    color: white;
+    transform: translateY(-2px);
+}
+
+.home-menu .icon {
+    margin-right: 8px;
+    display: flex;
+    align-items: center;
+}

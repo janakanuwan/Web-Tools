@@ -42,25 +42,25 @@
         }
 
         .home-menu {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            position: absolute;
-            top: 20px;
-            left: 20px;
+            width: fit-content;
+            margin-bottom: 16px;
             background-color: white;
-            padding: 8px 12px;
+            padding: 8px 14px;
             border-radius: 6px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            box-shadow: var(--card-shadow);
             transition: all 0.3s ease;
             text-decoration: none;
             color: var(--primary-color);
-            font-weight: bold;
+            font-weight: 500;
         }
 
         .home-menu:hover {
             background-color: var(--primary-color);
             color: white;
             transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.15);
         }
 
         .home-menu .icon {
@@ -124,13 +124,15 @@
 </head>
 <body>
 
-<a class="home-menu" href="../">
-    <span class="icon">
-        <svg xmlns="http://www.w3.org/2000/svg" height="18" width="18" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
-        </svg>
-    </span>
-    Home
+<a href="../" class="home-menu">
+        <span class="icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline
+                    points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+        </span>
+    <span>Back to Home</span>
 </a>
 
 <h1>Spreadsheet (CSV/Excel) to BibTeX Converter</h1>

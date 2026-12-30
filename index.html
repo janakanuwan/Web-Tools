@@ -32,20 +32,21 @@
             max-width: 1200px;
             margin: 0 auto;
         }
+
         
         .home-menu {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            position: absolute;
-            top: 20px;
-            left: 20px;
+            width: fit-content;
+            margin-bottom: 16px;
             background-color: white;
-            padding: 8px 12px;
+            padding: 8px 14px;
             border-radius: 6px;
             box-shadow: var(--card-shadow);
             transition: all 0.3s ease;
             text-decoration: none;
             color: var(--primary-color);
+            font-weight: 500;
         }
 
         .home-menu:hover {
@@ -59,6 +60,52 @@
             margin-right: 8px;
             display: flex;
             align-items: center;
+        }
+
+
+        .info-section {
+            background-color: var(--card-bg);
+            border-left: 4px solid var(--primary-color);
+            border-radius: 8px;
+            box-shadow: var(--card-shadow);
+            padding: 22px 26px;
+            margin-bottom: 28px;
+        }
+
+        .info-section h2 {
+            margin-bottom: 12px;
+            font-size: 1.3rem;
+        }
+
+        .info-section ul {
+            list-style: none;
+            display: grid;
+            gap: 10px;
+        }
+
+        .info-section li {
+            position: relative;
+            padding-left: 18px;
+            color: #444;
+        }
+
+        .info-section li::before {
+            content: "›";
+            position: absolute;
+            left: 0;
+            color: var(--primary-color);
+            font-weight: 700;
+        }
+
+        .info-section a {
+            color: var(--primary-color);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .info-section a:hover {
+            color: var(--hover-color);
+            text-decoration: underline;
         }
 
         header {
@@ -222,47 +269,38 @@
             <p class="subtitle">Useful utilities to enhance your workflow</p>
         </header>
 
-        <header>
+        <section class="info-section">
             <h2>AR/Smart Glasses Related Tools</h2>
             <ul>
                 <li>
-                    <a href="https://github.com/TOM-Platform" target="_blank" rel="noopener noreferrer">
-                        TOM Platform: A Development Platform For Wearable Intelligent Assistants (Python, Unity, Vue.js, Android)
-                    </a>
+                    <a href="https://github.com/TOM-Platform" target="_blank" rel="noopener noreferrer">TOM Platform</a>
+                    — A Development Platform For Wearable Intelligent Assistants (Python, Unity, Vue.js, Android)
                 </li>
                 <li>
-                    <a href="https://github.com/Synteraction-Lab/PilotAR" target="_blank" rel="noopener noreferrer">
-                        PilotAR: A toolkit for experimenters to conduct pilot studies more efficiently with AR smart glasses (Python, HoloLens)
-                    </a>
+                    <a href="https://github.com/Synteraction-Lab/PilotAR" target="_blank" rel="noopener noreferrer">PilotAR</a>
+                    — A toolkit for experimenters to conduct pilot studies more efficiently with AR smart glasses (Python, HoloLens)
                 </li>
             </ul>
-        </header>
+        </section>
 
-        <header>
+        <section class="info-section">
             <h2>Other Tools</h2>
             <ul>
                 <li>
-                    <a href="https://github.com/janakanuwan" target="_blank" rel="noopener noreferrer">
-                        Personal Repository
-                    </a>
+                    <a href="https://github.com/janakanuwan" target="_blank" rel="noopener noreferrer">Personal Repository</a>
                 </li>
                 <li>
-                    <a href="https://github.com/Synteraction-Lab" target="_blank" rel="noopener noreferrer">
-                        Synteraction Lab Repository
-                    </a>
+                    <a href="https://github.com/Synteraction-Lab" target="_blank" rel="noopener noreferrer">Synteraction Lab Repository</a>
                 </li>
                 <li>
-                    <a href="https://github.com/NUS-SSI" target="_blank" rel="noopener noreferrer">
-                        Smart Systems Institute Repository
-                    </a>
+                    <a href="https://github.com/NUS-SSI" target="_blank" rel="noopener noreferrer">Smart Systems Institute Repository</a>
                 </li>
                 <li>
-                    <a href="https://runzecai.com/tools" target="_blank" rel="noopener noreferrer">
-                        Cai Runze (Inspired the following browser-based tool development)
-                    </a>
+                    <a href="https://runzecai.com/tools" target="_blank" rel="noopener noreferrer">Cai Runze</a>
+                    — Inspired the following browser-based tool development
                 </li>
             </ul>
-        </header>
+        </section>
 
 
         <header>

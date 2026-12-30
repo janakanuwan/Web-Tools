@@ -63,19 +63,18 @@
         }
 
         .home-menu {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            position: absolute;
-            top: 20px;
-            left: 20px;
+            width: fit-content;
+            margin-bottom: 16px;
             background-color: white;
-            padding: 8px 12px;
+            padding: 8px 14px;
             border-radius: 6px;
             box-shadow: var(--card-shadow);
             transition: all 0.3s ease;
             text-decoration: none;
             color: var(--primary-color);
-            font-size: 0.9rem;
+            font-weight: 500;
         }
 
         .home-menu:hover {
@@ -85,7 +84,11 @@
             box-shadow: 0 6px 12px rgba(0,0,0,0.15);
         }
 
-        .home-menu .icon { margin-right: 8px; display: flex; align-items: center; }
+        .home-menu .icon {
+            margin-right: 8px;
+            display: flex;
+            align-items: center;
+        }
 
         .controls, .results {
             background-color: white;
